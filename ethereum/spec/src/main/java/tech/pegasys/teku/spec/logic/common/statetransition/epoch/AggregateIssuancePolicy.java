@@ -87,7 +87,7 @@ public final class AggregateIssuancePolicy {
     this.genesisClGwei = genesisClGwei;
     this.genesisElHash = genesisElHash;
     final String canonical =
-        "blue-issuance-v1:"
+        "bluu-issuance-v1:"
             + allowance
             + ":"
             + stageEpochs
