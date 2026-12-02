@@ -23,6 +23,7 @@ import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.config.builder.SpecConfigBuilder;
 import tech.pegasys.teku.spec.logic.common.statetransition.blockvalidator.BatchSignatureVerifier;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuancePolicy;
 
 public interface SpecConfig extends NetworkingSpecConfig {
   // Non-configurable constants
@@ -36,6 +37,11 @@ public interface SpecConfig extends NetworkingSpecConfig {
   }
 
   Map<String, Object> getRawConfig();
+
+  /** Returns the explicitly configured aggregate issuance policy, or empty for vanilla chains. */
+  default Optional<AggregateIssuancePolicy> getAggregateIssuancePolicy() {
+    return AggregateIssuancePolicy.fromRawConfig(getRawConfig());
+  }
 
   // Config: Genesis
   int getMinGenesisActiveValidatorCount();

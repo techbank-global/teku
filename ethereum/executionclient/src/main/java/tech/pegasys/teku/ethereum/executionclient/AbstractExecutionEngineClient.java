@@ -354,6 +354,20 @@ public abstract class AbstractExecutionEngineClient implements ExecutionEngineCl
         GET_PAYLOAD_BODIES_TIMEOUT);
   }
 
+  public SafeFuture<Response<String>> getChainId() {
+    return doRequest("eth_chainId", List.of(), String.class, EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT);
+  }
+
+  public SafeFuture<Response<ExecutionGenesis>> getGenesis() {
+    return doRequest(
+        "eth_getBlockByNumber",
+        list("0x0", false),
+        ExecutionGenesis.class,
+        EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT);
+  }
+
+  public record ExecutionGenesis(String hash, String number, String difficulty) {}
+
   private SafeFuture<PowBlock> doEthBlockRequest(final String method, final List<Object> params) {
     return doRequest(method, params, EthBlockResult.class, EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT)
         .thenApply(Response::payload)

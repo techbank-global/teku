@@ -51,6 +51,7 @@ import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.fulu.Mut
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.gloas.BeaconStateSchemaGloas;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.gloas.MutableBeaconStateGloas;
 import tech.pegasys.teku.spec.datastructures.state.versions.gloas.BuilderPendingPayment;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuance;
 import tech.pegasys.teku.spec.logic.versions.electra.helpers.BeaconStateMutatorsElectra;
 import tech.pegasys.teku.spec.logic.versions.fulu.helpers.BeaconStateAccessorsFulu;
 import tech.pegasys.teku.spec.logic.versions.fulu.helpers.MiscHelpersFulu;
@@ -306,6 +307,9 @@ public class GenesisGenerator {
 
   public BeaconState getGenesisState() {
     finalizeState();
+    specConfig
+        .getAggregateIssuancePolicy()
+        .ifPresent(policy -> AggregateIssuance.initializeGenesis(state, policy));
     return state.commitChanges();
   }
 

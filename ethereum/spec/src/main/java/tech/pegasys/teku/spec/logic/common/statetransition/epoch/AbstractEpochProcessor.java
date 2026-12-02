@@ -123,6 +123,9 @@ public abstract class AbstractEpochProcessor implements EpochProcessor {
     processJustificationAndFinalization(state, totalBalances);
     processInactivityUpdates(state, validatorStatuses);
     processRewardsAndPenalties(state, validatorStatuses);
+    specConfig
+        .getAggregateIssuancePolicy()
+        .ifPresent(policy -> AggregateIssuance.settle(state, currentEpoch.increment(), policy));
     processRegistryUpdates(state, validatorStatuses.getStatuses());
     processSlashings(state, validatorStatuses);
     processEth1DataReset(state);
@@ -350,9 +353,14 @@ public abstract class AbstractEpochProcessor implements EpochProcessor {
       if (delta.isZero()) {
         continue;
       }
-      final UInt64 newBalance =
-          balances.getElement(i).plus(delta.getReward()).minusMinZero(delta.getPenalty());
-      balances.setElement(i, newBalance);
+      if (specConfig.getAggregateIssuancePolicy().isPresent()) {
+        beaconStateMutators.increaseRewardBalance(state, i, delta.getReward());
+        balances.setElement(i, balances.getElement(i).minusMinZero(delta.getPenalty()));
+      } else {
+        final UInt64 newBalance =
+            balances.getElement(i).plus(delta.getReward()).minusMinZero(delta.getPenalty());
+        balances.setElement(i, newBalance);
+      }
     }
   }
 

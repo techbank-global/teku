@@ -117,6 +117,7 @@ import tech.pegasys.teku.spec.logic.common.execution.ExecutionRequestsProcessor;
 import tech.pegasys.teku.spec.logic.common.helpers.MiscHelpers;
 import tech.pegasys.teku.spec.logic.common.operations.validation.OperationInvalidReason;
 import tech.pegasys.teku.spec.logic.common.statetransition.availability.AvailabilityCheckerFactory;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuance;
 import tech.pegasys.teku.spec.logic.common.statetransition.exceptions.BlockProcessingException;
 import tech.pegasys.teku.spec.logic.common.statetransition.exceptions.EpochProcessingException;
 import tech.pegasys.teku.spec.logic.common.statetransition.exceptions.SlotProcessingException;
@@ -470,10 +471,19 @@ public class Spec {
   // Serialization
   public BeaconState deserializeBeaconState(final Bytes serializedState) {
     final UInt64 slot = BeaconStateInvariants.extractSlot(serializedState);
-    return atSlot(slot)
-        .getSchemaDefinitions()
-        .getBeaconStateSchema()
-        .sszDeserialize(serializedState);
+    final BeaconState state =
+        atSlot(slot).getSchemaDefinitions().getBeaconStateSchema().sszDeserialize(serializedState);
+    atSlot(slot)
+        .getConfig()
+        .getAggregateIssuancePolicy()
+        .ifPresent(
+            policy -> {
+              AggregateIssuance.validateAtSlot(state, policy, atSlot(slot).getSlotsPerEpoch());
+              if (slot.isZero()) {
+                AggregateIssuance.checkGenesisSupply(state, policy);
+              }
+            });
+    return state;
   }
 
   public SignedBeaconBlock deserializeSignedBeaconBlock(final Bytes serializedSignedBlock) {
@@ -1071,7 +1081,8 @@ public class Spec {
         .orElseThrow(
             () ->
                 new IllegalStateException(
-                    "Attempting to use execution payload proposal util when spec does not have execution payload proposal util"))
+                    "Attempting to use execution payload proposal util when spec does not have"
+                        + " execution payload proposal util"))
         .createNewUnsignedExecutionPayload(blockAndState, executionPayloadProposalDataFuture);
   }
 
@@ -1139,7 +1150,8 @@ public class Spec {
             parentExecutionRequests.orElseThrow(
                 () ->
                     new IllegalStateException(
-                        "Parent execution requests are required for GLOAS FULL parent payload attributes"));
+                        "Parent execution requests are required for GLOAS FULL parent payload"
+                            + " attributes"));
         final ForkChoiceUtilGloas forkChoiceUtilGloas =
             ForkChoiceUtilGloas.required(atState(state).getForkChoiceUtil());
         yield Optional.of(
@@ -1254,7 +1266,8 @@ public class Spec {
         .orElseThrow(
             () ->
                 new IllegalStateException(
-                    "Attempting to use execution requests processor when spec does not have execution requests processor"));
+                    "Attempting to use execution requests processor when spec does not have"
+                        + " execution requests processor"));
   }
 
   public ExecutionRequestsDataCodec getExecutionRequestsDataCodec(final UInt64 slot) {
@@ -1263,7 +1276,8 @@ public class Spec {
         .orElseThrow(
             () ->
                 new IllegalStateException(
-                    "Attempting to use execution requests data codec when spec does not have execution requests data codec"));
+                    "Attempting to use execution requests data codec when spec does not have"
+                        + " execution requests data codec"));
   }
 
   /**
@@ -1298,7 +1312,8 @@ public class Spec {
         .orElseThrow(
             () ->
                 new IllegalStateException(
-                    "Attempting to use execution payload verifier when spec does not have execution payload verifier"));
+                    "Attempting to use execution payload verifier when spec does not have execution"
+                        + " payload verifier"));
   }
 
   // Validator Utils

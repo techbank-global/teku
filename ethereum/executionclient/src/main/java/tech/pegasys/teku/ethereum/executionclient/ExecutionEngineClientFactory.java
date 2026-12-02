@@ -51,7 +51,7 @@ public class ExecutionEngineClientFactory {
    * @return an {@link ExecutionEngineClient} configured for the given endpoint
    * @throws InvalidConfigurationException if the endpoint scheme is null or unsupported
    */
-  public static ExecutionEngineClient create(
+  public static AbstractExecutionEngineClient create(
       final String endpoint,
       final TimeProvider timeProvider,
       final EventLogger eventLog,
@@ -85,7 +85,8 @@ public class ExecutionEngineClientFactory {
       final String endpoint) {
     return new InvalidConfigurationException(
         String.format(
-            "Endpoint \"%s\" scheme is not supported. Use http://, https://, ws://, wss://, or file://",
+            "Endpoint \"%s\" scheme is not supported. Use http://, https://, ws://, wss://, or"
+                + " file://",
             endpoint));
   }
 }

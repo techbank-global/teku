@@ -32,6 +32,7 @@ import org.apache.logging.log4j.Logger;
 import org.hyperledger.besu.plugin.services.MetricsSystem;
 import tech.pegasys.teku.ethereum.events.ExecutionClientEventsChannel;
 import tech.pegasys.teku.ethereum.events.SlotEventsChannel;
+import tech.pegasys.teku.ethereum.executionclient.AbstractExecutionEngineClient;
 import tech.pegasys.teku.ethereum.executionclient.BuilderClient;
 import tech.pegasys.teku.ethereum.executionclient.ExecutionEngineClient;
 import tech.pegasys.teku.ethereum.executionclient.ExecutionEngineClientFactory;
@@ -61,6 +62,7 @@ public class ExecutionLayerService extends Service {
 
   private static final Logger LOG = LogManager.getLogger();
 
+  private final Supplier<SafeFuture<Void>> verifyGenesis;
   private final EventChannels eventChannels;
   private final ExecutionLayerManager executionLayerManager;
 
@@ -78,7 +80,8 @@ public class ExecutionLayerService extends Service {
     final String engineEndpoint = config.getEngineEndpoint();
     if (engineEndpoint.startsWith(PREVIOUS_STUB_ENDPOINT_PREFIX)) {
       throw new InvalidConfigurationException(
-          "Using the stub execution engine is unsafe. This is only designed for testing. Please use a real execution client.");
+          "Using the stub execution engine is unsafe. This is only designed for testing. Please use"
+              + " a real execution client.");
     }
     final boolean engineIsStub = engineEndpoint.startsWith(STUB_ENDPOINT_PREFIX);
 
@@ -101,7 +104,8 @@ public class ExecutionLayerService extends Service {
 
     checkState(
         engineIsStub == builderIsStub || builderRestClientProvider.isEmpty(),
-        "mixed configuration with stubbed and non-stubbed execution layer endpoints is not supported");
+        "mixed configuration with stubbed and non-stubbed execution layer endpoints is not"
+            + " supported");
 
     LOG.info("Using execution engine at {}", engineEndpoint);
 
@@ -119,7 +123,9 @@ public class ExecutionLayerService extends Service {
     }
 
     final ExecutionLayerManager executionLayerManager;
+    final Optional<AbstractExecutionEngineClient> genesisClient;
     if (engineIsStub) {
+      genesisClient = Optional.empty();
       executionLayerManager =
           createStubExecutionLayerManager(serviceConfig, config, builderCircuitBreaker);
     } else {
@@ -131,7 +137,7 @@ public class ExecutionLayerService extends Service {
               beaconDataDirectory);
       final Supplier<OkHttpClient> okHttpClientSupplier =
           () -> OkHttpClientCreator.create(LOG, jwtConfig, timeProvider);
-      final ExecutionEngineClient engineApiClient =
+      final AbstractExecutionEngineClient engineApiClient =
           ExecutionEngineClientFactory.create(
               engineEndpoint,
               timeProvider,
@@ -141,6 +147,7 @@ public class ExecutionLayerService extends Service {
               () ->
                   serviceConfig.createAsyncRunner(
                       IPC_READER_ASYNC_RUNNER_NAME, IPC_READER_MAX_THREADS));
+      genesisClient = Optional.of(engineApiClient);
       executionLayerManager =
           createRealExecutionLayerManager(
               serviceConfig,
@@ -151,7 +158,10 @@ public class ExecutionLayerService extends Service {
               builderCircuitBreaker);
     }
 
-    return new ExecutionLayerService(serviceConfig.getEventChannels(), executionLayerManager);
+    return new ExecutionLayerService(
+        serviceConfig.getEventChannels(),
+        executionLayerManager,
+        () -> ExecutionGenesisVerifier.verify(spec, genesisClient));
   }
 
   private static ExecutionLayerManager createStubExecutionLayerManager(
@@ -226,16 +236,27 @@ public class ExecutionLayerService extends Service {
 
   ExecutionLayerService(
       final EventChannels eventChannels, final ExecutionLayerManager executionLayerManager) {
+    this(eventChannels, executionLayerManager, () -> SafeFuture.COMPLETE);
+  }
+
+  ExecutionLayerService(
+      final EventChannels eventChannels,
+      final ExecutionLayerManager executionLayerManager,
+      final Supplier<SafeFuture<Void>> verifyGenesis) {
+    this.verifyGenesis = verifyGenesis;
     this.eventChannels = eventChannels;
     this.executionLayerManager = executionLayerManager;
   }
 
   @Override
   protected SafeFuture<?> doStart() {
-    eventChannels
-        .subscribe(SlotEventsChannel.class, executionLayerManager)
-        .subscribe(ExecutionLayerChannel.class, executionLayerManager);
-    return SafeFuture.COMPLETE;
+    return verifyGenesis
+        .get()
+        .thenRun(
+            () ->
+                eventChannels
+                    .subscribe(SlotEventsChannel.class, executionLayerManager)
+                    .subscribe(ExecutionLayerChannel.class, executionLayerManager));
   }
 
   @Override

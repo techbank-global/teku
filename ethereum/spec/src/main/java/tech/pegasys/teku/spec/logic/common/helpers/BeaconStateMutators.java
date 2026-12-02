@@ -29,6 +29,7 @@ import tech.pegasys.teku.spec.datastructures.state.Validator;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconStateCache;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.MutableBeaconState;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuance;
 
 public class BeaconStateMutators {
   private static final Logger LOG = LogManager.getLogger();
@@ -56,7 +57,7 @@ public class BeaconStateMutators {
    */
   public void increaseProposerBalance(
       final MutableBeaconState state, final int proposerIndex, final UInt64 delta) {
-    increaseBalance(state, proposerIndex, delta);
+    increaseRewardBalance(state, proposerIndex, delta);
     BeaconStateCache.getSlotCaches(state).increaseBlockProposerRewards(delta);
   }
 
@@ -71,6 +72,17 @@ public class BeaconStateMutators {
    */
   public void increaseBalance(final MutableBeaconState state, final int index, final UInt64 delta) {
     state.getBalances().setElement(index, state.getBalances().getElement(index).plus(delta));
+  }
+
+  /** Queue genuine minting on capped chains; balance movements remain immediate. */
+  public void increaseRewardBalance(
+      final MutableBeaconState state, final int index, final UInt64 delta) {
+    final var policy = specConfig.getAggregateIssuancePolicy();
+    if (policy.isPresent()) {
+      AggregateIssuance.queueReward(state, index, delta, policy.get());
+    } else {
+      increaseBalance(state, index, delta);
+    }
   }
 
   /**
@@ -291,7 +303,7 @@ public class BeaconStateMutators {
       // split between proposer and whistleblower
       final UInt64 proposerReward = calculateProposerReward(whistleblowerReward);
       increaseProposerBalance(state, proposerIndex, proposerReward);
-      increaseBalance(state, whistleblowerIndex, whistleblowerReward.minus(proposerReward));
+      increaseRewardBalance(state, whistleblowerIndex, whistleblowerReward.minus(proposerReward));
     }
   }
 

@@ -26,9 +26,11 @@ import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.constants.WithdrawalPrefixes;
 import tech.pegasys.teku.spec.logic.common.helpers.MathHelpers;
 import tech.pegasys.teku.spec.logic.common.statetransition.blockvalidator.BatchSignatureVerifier;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuancePolicy;
 
 public class SpecConfigPhase0 implements SpecConfig {
   private final Map<String, Object> rawConfig;
+  private final Optional<AggregateIssuancePolicy> aggregateIssuancePolicy;
 
   // Constants
   private static final UInt64 BASE_REWARDS_PER_EPOCH = UInt64.valueOf(4);
@@ -254,7 +256,8 @@ public class SpecConfigPhase0 implements SpecConfig {
       final Bytes4 hezeForkVersion,
       final UInt64 hezeForkEpoch,
       final Optional<UInt64> ephemeryResetPeriod) {
-    this.rawConfig = rawConfig;
+    this.rawConfig = Map.copyOf(rawConfig);
+    this.aggregateIssuancePolicy = AggregateIssuancePolicy.fromRawConfig(this.rawConfig);
     this.eth1FollowDistance = eth1FollowDistance;
     this.maxCommitteesPerSlot = maxCommitteesPerSlot;
     this.targetCommitteeSize = targetCommitteeSize;
@@ -343,6 +346,11 @@ public class SpecConfigPhase0 implements SpecConfig {
     this.ephemeryResetPeriod = ephemeryResetPeriod;
     this.blsSignatureVerifier = blsSignatureVerifier;
     this.batchSignatureVerifierSupplier = batchSignatureVerifierSupplier;
+  }
+
+  @Override
+  public Optional<AggregateIssuancePolicy> getAggregateIssuancePolicy() {
+    return aggregateIssuancePolicy;
   }
 
   @Override
@@ -824,7 +832,10 @@ public class SpecConfigPhase0 implements SpecConfig {
       return false;
     }
     final SpecConfigPhase0 that = (SpecConfigPhase0) o;
-    return maxCommitteesPerSlot == that.maxCommitteesPerSlot
+    return Objects.equals(
+            aggregateIssuancePolicy.map(AggregateIssuancePolicy::commitment),
+            that.aggregateIssuancePolicy.map(AggregateIssuancePolicy::commitment))
+        && maxCommitteesPerSlot == that.maxCommitteesPerSlot
         && targetCommitteeSize == that.targetCommitteeSize
         && maxValidatorsPerCommittee == that.maxValidatorsPerCommittee
         && minPerEpochChurnLimit == that.minPerEpochChurnLimit
@@ -906,6 +917,7 @@ public class SpecConfigPhase0 implements SpecConfig {
   @Override
   public int hashCode() {
     return Objects.hash(
+        aggregateIssuancePolicy.map(AggregateIssuancePolicy::commitment),
         eth1FollowDistance,
         maxCommitteesPerSlot,
         targetCommitteeSize,

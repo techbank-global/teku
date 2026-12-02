@@ -144,6 +144,7 @@ import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.executionlayer.ExecutionLayerBlockProductionManager;
 import tech.pegasys.teku.spec.executionlayer.ExecutionLayerChannel;
 import tech.pegasys.teku.spec.logic.common.statetransition.availability.AvailabilityCheckerFactory;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuance;
 import tech.pegasys.teku.spec.logic.common.statetransition.results.BlockImportResult;
 import tech.pegasys.teku.spec.logic.common.util.BlockRewardCalculatorUtil;
 import tech.pegasys.teku.spec.logic.versions.deneb.helpers.MiscHelpersDeneb;
@@ -721,6 +722,16 @@ public class BeaconChainController extends Service implements BeaconChainControl
                 if (!isAllowSyncOutsideWeakSubjectivityPeriod()) {
                   validateWeakSubjectivityPeriod(client);
                 }
+              }
+              if (!client.isPreGenesis()) {
+                spec.getGenesisSpecConfig()
+                    .getAggregateIssuancePolicy()
+                    .ifPresent(
+                        policy ->
+                            AggregateIssuance.validateAtSlot(
+                                client.getStore().getLatestFinalized().getState(),
+                                policy,
+                                spec.getGenesisSpec().getSlotsPerEpoch()));
               }
               return SafeFuture.completedFuture(client);
             })

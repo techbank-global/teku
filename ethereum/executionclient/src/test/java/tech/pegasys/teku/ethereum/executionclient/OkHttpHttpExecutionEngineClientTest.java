@@ -64,6 +64,33 @@ class OkHttpHttpExecutionEngineClientTest {
   }
 
   @Test
+  void requestsChainIdAndBlockZeroWithGenesisFields() throws Exception {
+    createClientWithCallTimeout(Duration.ofSeconds(2));
+    final String hash = "0x" + "ab".repeat(32);
+    mockWebServer.enqueue(
+        new MockResponse()
+            .setBody(
+                """
+                {"jsonrpc":"2.0","id":1,"result":"0x13528a8"}
+                """));
+    mockWebServer.enqueue(
+        new MockResponse()
+            .setBody(
+                """
+                {"jsonrpc":"2.0","id":2,"result":{"hash":"%s","number":"0x0","difficulty":"0x0"}}
+                """
+                    .formatted(hash)));
+
+    assertThat(engineClient.getChainId().get(5, TimeUnit.SECONDS).payload()).isEqualTo("0x13528a8");
+    assertThat(engineClient.getGenesis().get(5, TimeUnit.SECONDS).payload())
+        .isEqualTo(new AbstractExecutionEngineClient.ExecutionGenesis(hash, "0x0", "0x0"));
+    assertThat(mockWebServer.takeRequest().getBody().readUtf8())
+        .contains("\"method\":\"eth_chainId\"");
+    assertThat(mockWebServer.takeRequest().getBody().readUtf8())
+        .contains("\"method\":\"eth_getBlockByNumber\"", "\"params\":[\"0x0\",false]");
+  }
+
+  @Test
   void usesExistingClient_whenTimeoutMatchesDefault() throws Exception {
     // getPayloadV1 uses GET_PAYLOAD_TIMEOUT = 2s
     createClientWithCallTimeout(Duration.ofSeconds(2));

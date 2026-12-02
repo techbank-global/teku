@@ -295,7 +295,7 @@ public class BlockProcessorAltair extends AbstractBlockProcessor {
                   () -> new IllegalStateException("Validator in sync committee has no public key"));
       if (aggregate.getSyncCommitteeBits().getBit(i)) {
         participantPubkeys.add(publicKey);
-        beaconStateMutators.increaseBalance(state, validatorIndex, participantReward);
+        beaconStateMutators.increaseRewardBalance(state, validatorIndex, participantReward);
         beaconStateMutators.increaseProposerBalance(state, proposerIndex, proposerReward);
       } else {
         beaconStateMutators.decreaseBalance(state, validatorIndex, participantReward);
