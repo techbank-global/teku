@@ -131,7 +131,7 @@ ext.gitBranchName = {
 
 rootProject.version = calculatePublishVersion()
 def upstreamSpecificVersion = calculateVersion()
-def specificVersion = upstreamSpecificVersion + (upstreamSpecificVersion.contains('+') ? '.blue-capped-v1' : '+blue-capped-v1')
+def specificVersion = upstreamSpecificVersion + (upstreamSpecificVersion.contains('+') ? '.bluu-capped-v1' : '+bluu-capped-v1')
 def isDevelopBuild = rootProject.version.contains('develop')
 def targetJavaVersion = JavaVersion.VERSION_25
 def targetJavaLanguageVersion = JavaLanguageVersion.of(25)
