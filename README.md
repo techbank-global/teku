@@ -11,11 +11,11 @@ Teku is an open-source Ethereum consensus client written in Java and containing 
 
 See the [Changelog](https://github.com/Consensys-Incorporated/teku/releases) for details of the latest releases and upcoming breaking changes.
 
-## Blue network (`20261125`)
+## Bluu Chain (`20261125`)
 
-Build with JDK 25 using `./gradlew :installDist`; the launcher is `build/install/teku/bin/teku`. Run it with [Blue Geth](https://github.com/techbank-global/go-ethereum/tree/custom-chain), the operator-provided consensus YAML (`--network`), genesis SSZ (`--initial-state`), and peer addresses. Set `--ee-endpoint` to Geth's Engine API and `--ee-jwt-secret-file` to the shared JWT file. Joining as a non-signing node does not require validator keys.
+Build with JDK 25 using `./gradlew :installDist`; the launcher is `build/install/teku/bin/teku`. Run it with [Bluu Chain Geth](https://github.com/techbank-global/go-ethereum/tree/custom-chain), the operator-provided consensus YAML (`--network`), genesis SSZ (`--initial-state`), and peer addresses. Set `--ee-endpoint` to Geth's Engine API and `--ee-jwt-secret-file` to the shared JWT file. Joining as a non-signing node does not require validator keys.
 
-Blue's capped issuance extends the Capella state format. Use the matching Blue genesis and configuration, not the upstream Ethereum presets.
+Bluu Chain's capped issuance extends the Capella state format. Use the matching Bluu Chain genesis and configuration, not the upstream Ethereum presets.
 
 ## Useful links
 
