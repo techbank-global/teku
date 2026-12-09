@@ -19,11 +19,11 @@ import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import org.apache.tuweni.units.bigints.UInt256;
 import tech.pegasys.teku.infrastructure.bytes.Bytes20;
+import tech.pegasys.teku.infrastructure.ssz.SszData;
 import tech.pegasys.teku.infrastructure.ssz.SszList;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteList;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteVector;
-import tech.pegasys.teku.infrastructure.ssz.containers.Container17;
-import tech.pegasys.teku.infrastructure.ssz.containers.ContainerSchema17;
+import tech.pegasys.teku.infrastructure.ssz.impl.AbstractSszImmutableContainer;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszBytes32;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt256;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt64;
@@ -32,50 +32,11 @@ import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.datastructures.execution.Transaction;
 import tech.pegasys.teku.spec.datastructures.execution.versions.capella.Withdrawal;
 
-public class ExecutionPayloadDenebImpl
-    extends Container17<
-        ExecutionPayloadDenebImpl,
-        SszBytes32,
-        SszByteVector,
-        SszBytes32,
-        SszBytes32,
-        SszByteVector,
-        SszBytes32,
-        SszUInt64,
-        SszUInt64,
-        SszUInt64,
-        SszUInt64,
-        SszByteList,
-        SszUInt256,
-        SszBytes32,
-        SszList<Transaction>,
-        SszList<Withdrawal>,
-        SszUInt64,
-        SszUInt64>
+public class ExecutionPayloadDenebImpl extends AbstractSszImmutableContainer
     implements ExecutionPayloadDeneb {
 
   public ExecutionPayloadDenebImpl(
-      final ContainerSchema17<
-              ExecutionPayloadDenebImpl,
-              SszBytes32,
-              SszByteVector,
-              SszBytes32,
-              SszBytes32,
-              SszByteVector,
-              SszBytes32,
-              SszUInt64,
-              SszUInt64,
-              SszUInt64,
-              SszUInt64,
-              SszByteList,
-              SszUInt256,
-              SszBytes32,
-              SszList<Transaction>,
-              SszList<Withdrawal>,
-              SszUInt64,
-              SszUInt64>
-          schema,
-      final TreeNode backingNode) {
+      final ExecutionPayloadSchemaDeneb schema, final TreeNode backingNode) {
     super(schema, backingNode);
   }
 
@@ -97,26 +58,43 @@ public class ExecutionPayloadDenebImpl
       final SszList<Transaction> transactions,
       final SszList<Withdrawal> withdrawals,
       final SszUInt64 blobGasUsed,
-      final SszUInt64 excessBlobGas) {
+      final SszUInt64 excessBlobGas,
+      final SszData[] extension) {
     super(
         schema,
-        parentHash,
-        feeRecipient,
-        stateRoot,
-        receiptsRoot,
-        logsBloom,
-        prevRandao,
-        blockNumber,
-        gasLimit,
-        gasUsed,
-        timestamp,
-        extraData,
-        baseFeePerGas,
-        blockHash,
-        transactions,
-        withdrawals,
-        blobGasUsed,
-        excessBlobGas);
+        BluuHa.fields(
+            extension,
+            parentHash,
+            feeRecipient,
+            stateRoot,
+            receiptsRoot,
+            logsBloom,
+            prevRandao,
+            blockNumber,
+            gasLimit,
+            gasUsed,
+            timestamp,
+            extraData,
+            baseFeePerGas,
+            blockHash,
+            transactions,
+            withdrawals,
+            blobGasUsed,
+            excessBlobGas));
+  }
+
+  @Override
+  public Optional<Bytes32> getBluuApprovalRoot() {
+    return getSchema().isBluuHaEnabled()
+        ? Optional.of(this.<SszBytes32>getAny(17).get())
+        : Optional.empty();
+  }
+
+  @Override
+  public Optional<Bytes32> getBluuApprovalBundleSszRoot() {
+    return getSchema().isBluuHaEnabled()
+        ? Optional.of(getAny(18).hashTreeRoot())
+        : Optional.empty();
   }
 
   @Override
@@ -136,91 +114,105 @@ public class ExecutionPayloadDenebImpl
 
   @Override
   public Bytes32 getParentHash() {
-    return getField0().get();
+    return this.<SszBytes32>getAny(0).get();
   }
 
   @Override
   public Bytes20 getFeeRecipient() {
-    return Bytes20.leftPad(getField1().getBytes());
+    return Bytes20.leftPad(this.<SszByteVector>getAny(1).getBytes());
   }
 
   @Override
   public Bytes32 getStateRoot() {
-    return getField2().get();
+    return this.<SszBytes32>getAny(2).get();
   }
 
   @Override
   public Bytes32 getReceiptsRoot() {
-    return getField3().get();
+    return this.<SszBytes32>getAny(3).get();
   }
 
   @Override
   public Bytes getLogsBloom() {
-    return getField4().getBytes();
+    return this.<SszByteVector>getAny(4).getBytes();
   }
 
   @Override
   public Bytes32 getPrevRandao() {
-    return getField5().get();
+    return this.<SszBytes32>getAny(5).get();
   }
 
   @Override
   public UInt64 getBlockNumber() {
-    return getField6().get();
+    return this.<SszUInt64>getAny(6).get();
   }
 
   @Override
   public UInt64 getGasLimit() {
-    return getField7().get();
+    return this.<SszUInt64>getAny(7).get();
   }
 
   @Override
   public UInt64 getGasUsed() {
-    return getField8().get();
+    return this.<SszUInt64>getAny(8).get();
   }
 
   @Override
   public UInt64 getTimestamp() {
-    return getField9().get();
+    return this.<SszUInt64>getAny(9).get();
   }
 
   @Override
   public Bytes getExtraData() {
-    return getField10().getBytes();
+    return this.<SszByteList>getAny(10).getBytes();
   }
 
   @Override
   public UInt256 getBaseFeePerGas() {
-    return getField11().get();
+    return this.<SszUInt256>getAny(11).get();
   }
 
   @Override
   public Bytes32 getBlockHash() {
-    return getField12().get();
+    return this.<SszBytes32>getAny(12).get();
   }
 
   @Override
   public SszList<Transaction> getTransactions() {
-    return getField13();
+    return this.<SszList<Transaction>>getAny(13);
   }
 
   @Override
   public SszList<Withdrawal> getWithdrawals() {
-    return getField14();
+    return this.<SszList<Withdrawal>>getAny(14);
   }
 
   @Override
   public UInt64 getBlobGasUsed() {
-    return getField15().get();
+    return this.<SszUInt64>getAny(15).get();
   }
 
   @Override
   public UInt64 getExcessBlobGas() {
-    return getField16().get();
+    return this.<SszUInt64>getAny(16).get();
+  }
+
+  @Override
+  public Optional<List<Bytes>> getBluuApprovalBundle() {
+    return getSchema().isBluuHaEnabled()
+        ? Optional.of(
+            this.<SszList<SszByteVector>>getAny(18).stream().map(SszByteVector::getBytes).toList())
+        : Optional.empty();
   }
 
   @Override
   public List<TreeNode> getUnblindedTreeNodes() {
+    if (getSchema().isBluuHaEnabled()) {
+      return List.of(
+          getTransactions().getBackingNode(),
+          getWithdrawals().getBackingNode(),
+          getAny(18).getBackingNode());
+    }
     return List.of(getTransactions().getBackingNode(), getWithdrawals().getBackingNode());
   }
 }

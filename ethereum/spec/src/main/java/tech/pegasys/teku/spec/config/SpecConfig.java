@@ -38,6 +38,20 @@ public interface SpecConfig extends NetworkingSpecConfig {
 
   Map<String, Object> getRawConfig();
 
+  default boolean isBluuHaEnabled() {
+    return isBluuHaEnabled(getRawConfig());
+  }
+
+  static boolean isBluuHaEnabled(final Map<String, Object> values) {
+    if (!values.containsKey("BLUU_HA_VERSION")) {
+      return false;
+    }
+    if (!"1".equals(String.valueOf(values.get("BLUU_HA_VERSION")))) {
+      throw new IllegalArgumentException("Only BLUU_HA_VERSION=1 is supported");
+    }
+    return true;
+  }
+
   /** Returns the explicitly configured aggregate issuance policy, or empty for vanilla chains. */
   default Optional<AggregateIssuancePolicy> getAggregateIssuancePolicy() {
     return AggregateIssuancePolicy.fromRawConfig(getRawConfig());

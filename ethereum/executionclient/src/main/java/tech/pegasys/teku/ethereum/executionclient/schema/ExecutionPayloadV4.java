@@ -83,7 +83,9 @@ public class ExecutionPayloadV4 extends ExecutionPayloadV3 {
         transactions,
         withdrawals,
         blobGasUsed,
-        excessBlobGas);
+        excessBlobGas,
+        null,
+        null);
     checkNotNull(blockAccessList, "blockAccessList");
     checkNotNull(slotNumber, "slotNumber");
     this.blockAccessList = blockAccessList;

@@ -15,7 +15,10 @@ package tech.pegasys.teku.spec.datastructures.execution.versions.deneb;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import java.util.List;
 import java.util.function.Supplier;
+import org.apache.tuweni.bytes.Bytes;
+import org.apache.tuweni.bytes.Bytes32;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteVector;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszBytes32;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt256;
@@ -27,6 +30,15 @@ import tech.pegasys.teku.spec.datastructures.execution.versions.capella.Executio
 
 public class ExecutionPayloadBuilderDeneb extends ExecutionPayloadBuilderCapella {
   private ExecutionPayloadSchemaDeneb schema;
+
+  private Bytes32 approvalRoot;
+  private List<Bytes> proofs;
+
+  public ExecutionPayloadBuilderDeneb bluuApproval(final Bytes32 root, final List<Bytes> proofs) {
+    this.approvalRoot = checkNotNull(root);
+    this.proofs = checkNotNull(proofs);
+    return this;
+  }
 
   protected UInt64 blobGasUsed;
   protected UInt64 excessBlobGas;
@@ -63,6 +75,7 @@ public class ExecutionPayloadBuilderDeneb extends ExecutionPayloadBuilderCapella
   @Override
   public ExecutionPayload build() {
     validate();
+    final var extension = BluuHa.payloadFields(schema, approvalRoot, proofs, transactions.size());
     return new ExecutionPayloadDenebImpl(
         schema,
         SszBytes32.of(parentHash),
@@ -83,6 +96,7 @@ public class ExecutionPayloadBuilderDeneb extends ExecutionPayloadBuilderCapella
             .collect(schema.getTransactionsSchema().collector()),
         schema.getWithdrawalsSchema().createFromElements(withdrawals),
         SszUInt64.of(blobGasUsed),
-        SszUInt64.of(excessBlobGas));
+        SszUInt64.of(excessBlobGas),
+        extension);
   }
 }

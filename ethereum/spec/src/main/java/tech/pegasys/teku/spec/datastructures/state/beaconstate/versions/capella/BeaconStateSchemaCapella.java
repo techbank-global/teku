@@ -27,6 +27,7 @@ import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszPrimitiveListS
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszUInt64ListSchema;
 import tech.pegasys.teku.infrastructure.ssz.sos.SszField;
 import tech.pegasys.teku.infrastructure.ssz.tree.TreeNode;
+import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.config.SpecConfig;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconStateSchema;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.common.AbstractBeaconStateSchema;
@@ -43,7 +44,10 @@ public class BeaconStateSchemaCapella
 
   @VisibleForTesting
   BeaconStateSchemaCapella(final SpecConfig specConfig, final SchemaRegistry schemaRegistry) {
-    super("BeaconStateCapella", getCappedUniqueFields(specConfig, schemaRegistry), specConfig);
+    super(
+        "BeaconStateCapella",
+        getCappedUniqueFields(specConfig, schemaRegistry, SpecMilestone.CAPELLA),
+        specConfig);
   }
 
   public static List<SszField> getUniqueFields(
@@ -69,19 +73,28 @@ public class BeaconStateSchemaCapella
         .toList();
   }
 
-  private static List<SszField> getCappedUniqueFields(
-      final SpecConfig specConfig, final SchemaRegistry schemaRegistry) {
+  public static List<SszField> getCappedUniqueFields(
+      final SpecConfig specConfig,
+      final SchemaRegistry schemaRegistry,
+      final SpecMilestone schemaFork) {
     final List<SszField> fields = new ArrayList<>(getUniqueFields(specConfig, schemaRegistry));
     if (specConfig.getAggregateIssuancePolicy().isPresent()) {
+      final boolean denebGenesis =
+          specConfig.getDenebForkEpoch().isZero() && specConfig.isBluuHaEnabled();
       checkArgument(
           specConfig.getCapellaForkEpoch().isZero()
-              && specConfig.getDenebForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+              && (denebGenesis
+                  || specConfig.getDenebForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH))
               && specConfig.getElectraForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
               && specConfig.getFuluForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
               && specConfig.getGloasForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
               && specConfig.getHezeForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
               && specConfig.getEphemeryResetPeriod().isEmpty(),
           "aggregate issuance requires Capella from genesis and no later forks");
+      // The registry also constructs inactive schemas; extend only the active genesis schema.
+      if (schemaFork != (denebGenesis ? SpecMilestone.DENEB : SpecMilestone.CAPELLA)) {
+        return List.copyOf(fields);
+      }
       fields.add(
           new SszField(
               28,

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +29,8 @@ import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import org.apache.tuweni.bytes.Bytes32;
+import org.apache.tuweni.bytes.Bytes48;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +41,7 @@ import tech.pegasys.teku.infrastructure.async.SafeFuture;
 import tech.pegasys.teku.infrastructure.bytes.Bytes8;
 import tech.pegasys.teku.infrastructure.logging.EventLogger;
 import tech.pegasys.teku.infrastructure.time.StubTimeProvider;
+import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 
 class OkHttpHttpExecutionEngineClientTest {
 
@@ -61,6 +65,39 @@ class OkHttpHttpExecutionEngineClientTest {
   @AfterEach
   void tearDown() throws Exception {
     mockWebServer.shutdown();
+  }
+
+  @Test
+  void sendsBranchContextAsOneTypedEngineParameter() throws Exception {
+    createClientWithCallTimeout(Duration.ofSeconds(2));
+    final var parent = Bytes32.fromHexString("0x" + "ab".repeat(32));
+    final var root = Bytes32.fromHexString("0x" + "cd".repeat(32));
+    final var mix = Bytes32.fromHexString("0x" + "ef".repeat(32));
+    final var key = Bytes48.fromHexString("0x" + "12".repeat(48));
+    final var number = UInt64.valueOf(16);
+    final var context =
+        new BluuApprovalContextV1(
+            parent,
+            number,
+            root,
+            number,
+            mix,
+            List.of(new BluuApprovalContextV1.Member(number, key)));
+    mockWebServer.enqueue(
+        new MockResponse().setBody("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":true}"));
+    assertThat(engineClient.setBluuApprovalContextV1(context).get(5, TimeUnit.SECONDS).payload())
+        .isTrue();
+    final var mapper = new ObjectMapper();
+    final var request = mapper.readTree(mockWebServer.takeRequest().getBody().readUtf8());
+    assertThat(request.get("method").textValue()).isEqualTo("engine_setBluuApprovalContextV1");
+    assertThat(request.get("params"))
+        .isEqualTo(
+            mapper.readTree(
+                """
+                [{"parentHash":"%s","timestamp":"0x10","parentBeaconBlockRoot":"%s","epoch":"0x10",
+                  "randao":"%s","eligible":[{"index":"0x10","publicKey":"%s"}]}]
+                """
+                    .formatted(parent, root, mix, key)));
   }
 
   @Test

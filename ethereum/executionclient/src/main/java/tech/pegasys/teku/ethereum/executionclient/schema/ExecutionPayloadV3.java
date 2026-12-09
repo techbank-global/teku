@@ -16,6 +16,7 @@ package tech.pegasys.teku.ethereum.executionclient.schema;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
@@ -25,6 +26,9 @@ import java.util.Objects;
 import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import org.apache.tuweni.units.bigints.UInt256;
+import tech.pegasys.teku.ethereum.executionclient.schema.BluuApprovalCarrier.InvalidBluuCarrier;
+import tech.pegasys.teku.ethereum.executionclient.serialization.BluuDataDeserializer;
+import tech.pegasys.teku.ethereum.executionclient.serialization.BytesSerializer;
 import tech.pegasys.teku.ethereum.executionclient.serialization.UInt64AsHexDeserializer;
 import tech.pegasys.teku.ethereum.executionclient.serialization.UInt64AsHexSerializer;
 import tech.pegasys.teku.infrastructure.bytes.Bytes20;
@@ -33,7 +37,9 @@ import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayload;
 import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayloadBuilder;
 import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayloadSchema;
 import tech.pegasys.teku.spec.datastructures.execution.versions.capella.ExecutionPayloadCapella;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.ExecutionPayloadBuilderDeneb;
 import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.ExecutionPayloadDeneb;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.ExecutionPayloadSchemaDeneb;
 
 public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
   @JsonSerialize(using = UInt64AsHexSerializer.class)
@@ -43,6 +49,16 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
   @JsonSerialize(using = UInt64AsHexSerializer.class)
   @JsonDeserialize(using = UInt64AsHexDeserializer.class)
   public final UInt64 excessBlobGas;
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  @JsonSerialize(using = BytesSerializer.class)
+  @JsonDeserialize(using = BluuDataDeserializer.Root.class)
+  public final Bytes32 bluuApprovalRoot;
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  @JsonSerialize(contentUsing = BytesSerializer.class)
+  @JsonDeserialize(contentUsing = BluuDataDeserializer.Proof.class)
+  public final List<Bytes> bluuApprovalBundle;
 
   @JsonCreator
   public ExecutionPayloadV3(
@@ -62,7 +78,9 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
       final @JsonProperty("transactions") List<Bytes> transactions,
       final @JsonProperty("withdrawals") List<WithdrawalV1> withdrawals,
       final @JsonProperty("blobGasUsed") UInt64 blobGasUsed,
-      final @JsonProperty("excessBlobGas") UInt64 excessBlobGas) {
+      final @JsonProperty("excessBlobGas") UInt64 excessBlobGas,
+      final @JsonProperty("bluuApprovalRoot") Bytes32 bluuApprovalRoot,
+      final @JsonProperty("bluuApprovalBundle") List<Bytes> bluuApprovalBundle) {
     super(
         parentHash,
         feeRecipient,
@@ -83,12 +101,26 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
     checkNotNull(excessBlobGas, "excessBlobGas");
     this.blobGasUsed = blobGasUsed;
     this.excessBlobGas = excessBlobGas;
+    this.bluuApprovalRoot = bluuApprovalRoot;
+    this.bluuApprovalBundle =
+        BluuApprovalCarrier.validatedBundle(
+            bluuApprovalRoot, bluuApprovalBundle, transactions.size());
   }
 
   @Override
   protected ExecutionPayloadBuilder applyToBuilder(
       final ExecutionPayloadSchema<?> executionPayloadSchema,
       final ExecutionPayloadBuilder builder) {
+    final boolean enabled =
+        executionPayloadSchema instanceof ExecutionPayloadSchemaDeneb deneb
+            && deneb.isBluuHaEnabled();
+    if (enabled != (bluuApprovalBundle != null)) {
+      throw new InvalidBluuCarrier(
+          "bluuApprovalBundle presence does not match chain configuration");
+    }
+    if (enabled) {
+      ((ExecutionPayloadBuilderDeneb) builder).bluuApproval(bluuApprovalRoot, bluuApprovalBundle);
+    }
     return super.applyToBuilder(executionPayloadSchema, builder)
         .blobGasUsed(() -> blobGasUsed)
         .excessBlobGas(() -> excessBlobGas);
@@ -96,6 +128,13 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
 
   public static ExecutionPayloadV3 fromInternalExecutionPayload(
       final ExecutionPayload executionPayload) {
+    final ExecutionPayloadDeneb deneb = ExecutionPayloadDeneb.required(executionPayload);
+    final List<Bytes> proofs = deneb.getBluuApprovalBundle().orElse(null);
+    if ((executionPayload.getSchema() instanceof ExecutionPayloadSchemaDeneb schema
+            && schema.isBluuHaEnabled())
+        != (proofs != null)) {
+      throw new InvalidBluuCarrier("bluuApprovalBundle presence does not match payload schema");
+    }
     return new ExecutionPayloadV3(
         executionPayload.getParentHash(),
         executionPayload.getFeeRecipient(),
@@ -112,8 +151,10 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
         executionPayload.getBlockHash(),
         getTransactions(executionPayload),
         getWithdrawals(ExecutionPayloadCapella.required(executionPayload).getWithdrawals()),
-        ExecutionPayloadDeneb.required(executionPayload).getBlobGasUsed(),
-        ExecutionPayloadDeneb.required(executionPayload).getExcessBlobGas());
+        deneb.getBlobGasUsed(),
+        deneb.getExcessBlobGas(),
+        deneb.getBluuApprovalRoot().orElse(null),
+        proofs);
   }
 
   @Override
@@ -129,12 +170,15 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
     }
     final ExecutionPayloadV3 that = (ExecutionPayloadV3) o;
     return Objects.equals(blobGasUsed, that.blobGasUsed)
-        && Objects.equals(excessBlobGas, that.excessBlobGas);
+        && Objects.equals(excessBlobGas, that.excessBlobGas)
+        && Objects.equals(bluuApprovalRoot, that.bluuApprovalRoot)
+        && Objects.equals(bluuApprovalBundle, that.bluuApprovalBundle);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(super.hashCode(), blobGasUsed, excessBlobGas);
+    return Objects.hash(
+        super.hashCode(), blobGasUsed, excessBlobGas, bluuApprovalRoot, bluuApprovalBundle);
   }
 
   @Override

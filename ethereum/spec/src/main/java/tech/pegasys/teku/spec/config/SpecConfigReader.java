@@ -150,6 +150,8 @@ public class SpecConfigReader {
   void loadFromMap(final Map<String, Object> rawValues, final boolean ignoreUnknownConfigItems) {
     final Map<String, Object> unprocessedConfig = new HashMap<>(rawValues);
     final Map<String, Object> apiSpecConfig = new HashMap<>(rawValues);
+    SpecConfig.isBluuHaEnabled(rawValues);
+    unprocessedConfig.remove("BLUU_HA_VERSION");
     AggregateIssuancePolicy.fromRawConfig(rawValues);
     AggregateIssuancePolicy.CONFIG_KEYS.forEach(unprocessedConfig::remove);
     // Remove any keys that we're ignoring

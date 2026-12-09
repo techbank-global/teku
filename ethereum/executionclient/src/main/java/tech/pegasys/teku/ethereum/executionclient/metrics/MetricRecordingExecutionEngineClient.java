@@ -19,6 +19,7 @@ import java.util.Optional;
 import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import org.hyperledger.besu.plugin.services.MetricsSystem;
+import tech.pegasys.teku.ethereum.executionclient.BluuApprovalContextV1;
 import tech.pegasys.teku.ethereum.executionclient.ExecutionEngineClient;
 import tech.pegasys.teku.ethereum.executionclient.schema.BlobAndProofV1;
 import tech.pegasys.teku.ethereum.executionclient.schema.BlobAndProofV2;
@@ -95,7 +96,8 @@ public class MetricRecordingExecutionEngineClient extends MetricRecordingAbstrac
             TekuMetricCategory.BEACON,
             metricsSystem,
             ENGINE_REQUESTS_COUNTER_NAME,
-            "Counter recording the number of requests made to the execution engine by method, outcome and execution time interval",
+            "Counter recording the number of requests made to the execution engine by method,"
+                + " outcome and execution time interval",
             List.of("method", "outcome"),
             Map.of(List.of(), List.of(100L, 300L, 500L, 1000L, 2000L, 3000L, 5000L))));
     this.delegate = delegate;
@@ -231,6 +233,13 @@ public class MetricRecordingExecutionEngineClient extends MetricRecordingAbstrac
         payloadAttributes.isPresent()
             ? FORKCHOICE_UPDATED_WITH_ATTRIBUTES_V4_METHOD
             : FORKCHOICE_UPDATED_V4_METHOD);
+  }
+
+  @Override
+  public SafeFuture<Response<Boolean>> setBluuApprovalContextV1(
+      final BluuApprovalContextV1 context) {
+    return countRequest(
+        () -> delegate.setBluuApprovalContextV1(context), "set_bluu_approval_context_v1");
   }
 
   @Override

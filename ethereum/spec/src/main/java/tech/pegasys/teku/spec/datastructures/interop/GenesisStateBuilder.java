@@ -28,6 +28,7 @@ import tech.pegasys.teku.spec.Spec;
 import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayloadHeader;
 import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayloadSummary;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.ExecutionPayloadHeaderBuilderDeneb;
 import tech.pegasys.teku.spec.datastructures.operations.Deposit;
 import tech.pegasys.teku.spec.datastructures.operations.DepositData;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
@@ -165,6 +166,9 @@ public class GenesisStateBuilder {
               // Deneb
               b.blobGasUsed(() -> UInt64.ZERO);
               b.excessBlobGas(() -> UInt64.ZERO);
+              if (spec.getGenesisSpecConfig().isBluuHaEnabled()) {
+                ((ExecutionPayloadHeaderBuilderDeneb) b).bluuEmptyGenesisApproval();
+              }
               // Gloas
               b.blockAccessListRoot(() -> Bytes32.ZERO);
               b.slotNumber(() -> UInt64.ZERO);

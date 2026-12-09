@@ -299,6 +299,16 @@ public abstract class AbstractExecutionEngineClient implements ExecutionEngineCl
   }
 
   @Override
+  public SafeFuture<Response<Boolean>> setBluuApprovalContextV1(
+      final BluuApprovalContextV1 context) {
+    return doRequest(
+        "engine_setBluuApprovalContextV1",
+        List.of(context),
+        Boolean.class,
+        EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT);
+  }
+
+  @Override
   public SafeFuture<Response<List<String>>> exchangeCapabilities(final List<String> capabilities) {
     return doRequest(
         "engine_exchangeCapabilities",

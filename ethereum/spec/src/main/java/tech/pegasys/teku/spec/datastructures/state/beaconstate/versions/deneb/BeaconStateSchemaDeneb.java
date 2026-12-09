@@ -22,6 +22,7 @@ import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszPrimitiveListS
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszUInt64ListSchema;
 import tech.pegasys.teku.infrastructure.ssz.sos.SszField;
 import tech.pegasys.teku.infrastructure.ssz.tree.TreeNode;
+import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.config.SpecConfig;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconStateSchema;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.common.AbstractBeaconStateSchema;
@@ -34,7 +35,11 @@ public class BeaconStateSchemaDeneb
 
   @VisibleForTesting
   BeaconStateSchemaDeneb(final SpecConfig specConfig, final SchemaRegistry schemaRegistry) {
-    super("BeaconStateDeneb", getUniqueFields(specConfig, schemaRegistry), specConfig);
+    super(
+        "BeaconStateDeneb",
+        BeaconStateSchemaCapella.getCappedUniqueFields(
+            specConfig, schemaRegistry, SpecMilestone.DENEB),
+        specConfig);
   }
 
   public static List<SszField> getUniqueFields(
