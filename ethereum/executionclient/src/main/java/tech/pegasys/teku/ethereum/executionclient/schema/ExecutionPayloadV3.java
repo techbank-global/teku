@@ -111,14 +111,17 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
   protected ExecutionPayloadBuilder applyToBuilder(
       final ExecutionPayloadSchema<?> executionPayloadSchema,
       final ExecutionPayloadBuilder builder) {
-    final boolean enabled =
+    final int bluuHaVersion =
         executionPayloadSchema instanceof ExecutionPayloadSchemaDeneb deneb
-            && deneb.isBluuHaEnabled();
+            ? deneb.getBluuHaVersion()
+            : 0;
+    final boolean enabled = bluuHaVersion != 0;
     if (enabled != (bluuApprovalBundle != null)) {
       throw new InvalidBluuCarrier(
           "bluuApprovalBundle presence does not match chain configuration");
     }
     if (enabled) {
+      BluuApprovalCarrier.requireVersion(bluuApprovalBundle, bluuHaVersion);
       ((ExecutionPayloadBuilderDeneb) builder).bluuApproval(bluuApprovalRoot, bluuApprovalBundle);
     }
     return super.applyToBuilder(executionPayloadSchema, builder)
@@ -130,11 +133,14 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
       final ExecutionPayload executionPayload) {
     final ExecutionPayloadDeneb deneb = ExecutionPayloadDeneb.required(executionPayload);
     final List<Bytes> proofs = deneb.getBluuApprovalBundle().orElse(null);
-    if ((executionPayload.getSchema() instanceof ExecutionPayloadSchemaDeneb schema
-            && schema.isBluuHaEnabled())
-        != (proofs != null)) {
+    final int bluuHaVersion =
+        executionPayload.getSchema() instanceof ExecutionPayloadSchemaDeneb schema
+            ? schema.getBluuHaVersion()
+            : 0;
+    if ((bluuHaVersion != 0) != (proofs != null)) {
       throw new InvalidBluuCarrier("bluuApprovalBundle presence does not match payload schema");
     }
+    BluuApprovalCarrier.requireVersion(proofs, bluuHaVersion);
     return new ExecutionPayloadV3(
         executionPayload.getParentHash(),
         executionPayload.getFeeRecipient(),

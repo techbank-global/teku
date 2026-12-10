@@ -39,17 +39,38 @@ public interface SpecConfig extends NetworkingSpecConfig {
   Map<String, Object> getRawConfig();
 
   default boolean isBluuHaEnabled() {
-    return isBluuHaEnabled(getRawConfig());
+    return getBluuHaVersion() != 0;
   }
 
-  static boolean isBluuHaEnabled(final Map<String, Object> values) {
+  default int getBluuHaVersion() {
+    return bluuHaVersion(getRawConfig());
+  }
+
+  static int bluuHaVersion(final Map<String, Object> values) {
     if (!values.containsKey("BLUU_HA_VERSION")) {
-      return false;
+      return 0;
     }
-    if (!"1".equals(String.valueOf(values.get("BLUU_HA_VERSION")))) {
-      throw new IllegalArgumentException("Only BLUU_HA_VERSION=1 is supported");
+    return switch (String.valueOf(values.get("BLUU_HA_VERSION"))) {
+      case "1" -> 1;
+      case "2" -> 2;
+      default -> throw new IllegalArgumentException("BLUU_HA_VERSION must be 1 or 2");
+    };
+  }
+
+  /**
+   * Exact BLS validator deposit for a fresh Bluu chain, in gwei. Absent on Ethereum configs.
+   * 1_000_000 tokens at 18 decimals is 1_000_000_000_000_000 gwei.
+   */
+  static Optional<UInt64> bluuValidatorStakeGwei(final Map<String, Object> values) {
+    if (!values.containsKey("BLUU_VALIDATOR_STAKE_GWEI")) {
+      return Optional.empty();
     }
-    return true;
+    final String raw = String.valueOf(values.get("BLUU_VALIDATOR_STAKE_GWEI"));
+    if (!"1000000000000000".equals(raw)) {
+      throw new IllegalArgumentException(
+          "BLUU_VALIDATOR_STAKE_GWEI must be 1000000000000000");
+    }
+    return Optional.of(UInt64.valueOf(raw));
   }
 
   /** Returns the explicitly configured aggregate issuance policy, or empty for vanilla chains. */

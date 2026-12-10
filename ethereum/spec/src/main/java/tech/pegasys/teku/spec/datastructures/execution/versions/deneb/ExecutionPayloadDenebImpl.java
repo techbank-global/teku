@@ -199,6 +199,10 @@ public class ExecutionPayloadDenebImpl extends AbstractSszImmutableContainer
 
   @Override
   public Optional<List<Bytes>> getBluuApprovalBundle() {
+    if (getSchema().getBluuHaVersion() == 2) {
+      return Optional.of(
+          this.<SszList<SszByteList>>getAny(18).stream().map(SszByteList::getBytes).toList());
+    }
     return getSchema().isBluuHaEnabled()
         ? Optional.of(
             this.<SszList<SszByteVector>>getAny(18).stream().map(SszByteVector::getBytes).toList())

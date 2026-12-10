@@ -21,14 +21,18 @@ import java.util.Optional;
 import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import tech.pegasys.teku.infrastructure.ssz.SszData;
+import tech.pegasys.teku.infrastructure.ssz.collections.SszByteList;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteVector;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszBytes32;
+import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszByteListSchema;
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszByteVectorSchema;
 
 final class BluuHa {
   private BluuHa() {}
 
-  static final SszByteVectorSchema<SszByteVector> PROOF_SCHEMA = SszByteVectorSchema.create(195);
+  static final SszByteVectorSchema<SszByteVector> PROOF_SCHEMA = SszByteVectorSchema.create(198);
+  static final SszByteListSchema<SszByteList> V2_RECORD_SCHEMA =
+      SszByteListSchema.create(BluuApprovalCertificate.MAX_RECORD_BYTES);
   private static final SszData[] ABSENT = new SszData[0];
 
   static SszData[] fields(final SszData[] extension, final SszData... legacy) {
@@ -62,12 +66,20 @@ final class BluuHa {
     if (!enabled) {
       return ABSENT;
     }
+    if (schema.getBluuHaVersion() == 2) {
+      BluuApprovalCertificate.validateBundle(proofs, transactions);
+      final var bundle = schema.getBluuV2BundleSchema();
+      return new SszData[] {
+        SszBytes32.of(root),
+        proofs.stream().map(V2_RECORD_SCHEMA::fromBytes).collect(bundle.collector())
+      };
+    }
     final var bundle = schema.getBluuBundleSchema();
     checkArgument(
         proofs.size() <= bundle.getMaxLength() && proofs.size() == transactions,
         "Invalid bluuApproval proof count");
     for (final Bytes proof : proofs) {
-      checkArgument(proof != null && proof.size() == 195, "Invalid bluuApproval proof length");
+      checkArgument(proof != null && proof.size() == 198, "Invalid bluuApproval proof length");
     }
     return new SszData[] {
       SszBytes32.of(root), proofs.stream().map(PROOF_SCHEMA::fromBytes).collect(bundle.collector())

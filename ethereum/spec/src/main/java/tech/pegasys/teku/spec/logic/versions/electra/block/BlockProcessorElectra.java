@@ -215,6 +215,15 @@ public class BlockProcessorElectra extends BlockProcessorDeneb {
                 })
             .or(() -> validatorsUtil.getValidatorIndex(state, pubkey));
 
+    final Optional<UInt64> bluuStake = SpecConfig.bluuValidatorStakeGwei(specConfig.getRawConfig());
+    if (bluuStake.isPresent()
+        && (!amount.equals(bluuStake.get()) || existingIndex.isPresent())) {
+      if (existingIndex.isEmpty()) {
+        handleInvalidDeposit(pubkey, maybePubkeyToIndexMap);
+      }
+      return;
+    }
+
     if (existingIndex.isEmpty()) {
       // This is a new validator
       // Verify the deposit signature (proof of possession) which is not checked by the deposit

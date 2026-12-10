@@ -18,14 +18,30 @@ import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import org.hyperledger.besu.ethereum.rlp.BytesValueRLPOutput;
 import tech.pegasys.teku.infrastructure.crypto.Hash;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.BluuApprovalCertificate;
 
-/** Structural checks only; registry membership and Ed25519 verification belong to the EL. */
+/** Structural checks only. Signature recovery belongs to Geth. */
 public final class BluuApprovalCarrier {
+  private static final int FIXED_PROOF_BYTES = 198;
+
   private BluuApprovalCarrier() {}
 
   public static final class InvalidBluuCarrier extends IllegalArgumentException {
     public InvalidBluuCarrier(final String message) {
       super(message);
+    }
+  }
+
+  private static boolean isDynamicBundle(final List<Bytes> proofs) {
+    return !proofs.isEmpty()
+        && proofs.getFirst() != null
+        && proofs.getFirst().size() != FIXED_PROOF_BYTES;
+  }
+
+  static void requireVersion(final List<Bytes> proofs, final int version) {
+    if (proofs != null && !proofs.isEmpty() && isDynamicBundle(proofs) != (version == 2)) {
+      throw new InvalidBluuCarrier(
+          "bluuApprovalBundle proof format does not match BLUU_HA_VERSION");
     }
   }
 
@@ -37,23 +53,20 @@ public final class BluuApprovalCarrier {
       throw new InvalidBluuCarrier("bluuApprovalRoot and bluuApprovalBundle must be paired");
     }
     if (bluuApprovalBundle != null) {
-      if (transactionCount != bluuApprovalBundle.size()) {
-        throw new InvalidBluuCarrier("bluuApprovalBundle must have one proof per transaction");
+      // The Engine DTO has no chain config. Check a single, uniform format here and match it to
+      // the configured schema when converting to or from the internal payload.
+      if (isDynamicBundle(bluuApprovalBundle)) {
+        try {
+          BluuApprovalCertificate.validateBundle(bluuApprovalBundle, transactionCount);
+        } catch (final IllegalArgumentException e) {
+          throw new InvalidBluuCarrier(e.getMessage());
+        }
+      } else {
+        validateFixedBundle(bluuApprovalBundle, transactionCount);
       }
       final BytesValueRLPOutput rlp = new BytesValueRLPOutput();
       rlp.startList();
       for (final Bytes proof : bluuApprovalBundle) {
-        if (proof == null || proof.size() != 195) {
-          throw new InvalidBluuCarrier("Invalid bluuApprovalBundle proof length");
-        }
-        // Each 65-byte entry is a roster index followed by an Ed25519 signature.
-        // Geth independently verifies the signatures against execution-parent registry state.
-        final int a = proof.get(0) & 0xff;
-        final int b = proof.get(65) & 0xff;
-        final int c = proof.get(130) & 0xff;
-        if (!(a < b && b < c && c < 5)) {
-          throw new InvalidBluuCarrier("Invalid bluuApprovalBundle roster indices");
-        }
         rlp.writeBytes(proof);
       }
       rlp.endList();
@@ -62,5 +75,24 @@ public final class BluuApprovalCarrier {
       }
     }
     return bluuApprovalBundle == null ? null : List.copyOf(bluuApprovalBundle);
+  }
+
+  private static void validateFixedBundle(final List<Bytes> bundle, final int transactionCount) {
+    if (transactionCount != bundle.size()) {
+      throw new InvalidBluuCarrier("bluuApprovalBundle must have one proof per transaction");
+    }
+    for (final Bytes proof : bundle) {
+      if (proof == null || proof.size() != FIXED_PROOF_BYTES) {
+        throw new InvalidBluuCarrier("Invalid bluuApprovalBundle proof length");
+      }
+      // Each entry is 66 bytes: a roster index plus a 65-byte secp256k1 signature.
+      // Geth verifies the signature against the execution-parent roster.
+      final int a = proof.get(0) & 0xff;
+      final int b = proof.get(66) & 0xff;
+      final int c = proof.get(132) & 0xff;
+      if (!(a < b && b < c && c < 5)) {
+        throw new InvalidBluuCarrier("Invalid bluuApprovalBundle roster indices");
+      }
+    }
   }
 }

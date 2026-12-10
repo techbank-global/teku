@@ -517,6 +517,18 @@ public class SpecConfigBuilder {
               String.join(", ", fieldsFailingValidation)));
     }
     builderChain.validate();
+    if (SpecConfig.bluuHaVersion(rawConfig) == 2) {
+      checkArgument(
+          altairForkEpoch.isZero()
+              && bellatrixForkEpoch.isZero()
+              && capellaForkEpoch.isZero()
+              && denebForkEpoch.isZero()
+              && electraForkEpoch.equals(FAR_FUTURE_EPOCH)
+              && fuluForkEpoch.equals(FAR_FUTURE_EPOCH)
+              && gloasForkEpoch.equals(FAR_FUTURE_EPOCH)
+              && hezeForkEpoch.equals(FAR_FUTURE_EPOCH),
+          "BLUU_HA_VERSION=2 requires Deneb from genesis and no later forks");
+    }
   }
 
   public SpecConfigBuilder rawConfig(final Map<String, ?> rawConfig) {

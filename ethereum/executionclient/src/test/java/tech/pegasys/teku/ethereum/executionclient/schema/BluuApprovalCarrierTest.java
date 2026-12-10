@@ -25,15 +25,24 @@ class BluuApprovalCarrierTest {
   @Test
   void commitsToProofOrderUsingLongRlpListEncoding() {
     final Bytes a =
-        Bytes.fromHexString("00".repeat(65) + "01" + "11".repeat(64) + "02" + "22".repeat(64));
+        Bytes.fromHexString("00" + "00".repeat(65) + "01" + "11".repeat(65) + "02" + "22".repeat(65));
     final Bytes b =
-        Bytes.fromHexString(
-            "01" + "bb".repeat(64) + "02" + "aa".repeat(64) + "04" + "cc".repeat(64));
-    // Independent ethers.js keccak256(encodeRlp([a,b])).
+        Bytes.fromHexString("01" + "bb".repeat(65) + "02" + "aa".repeat(65) + "04" + "cc".repeat(65));
+    // Independent go-ethereum keccak256(rlp([a, b])).
     final Bytes32 root =
-        Bytes32.fromHexString("0xdf092c4f9eee2bcf53fdd01dca3584658af34e415990c133909b3eac2ab01975");
+        Bytes32.fromHexString("0x6f441513fcaafa86c5f2d239b734264a2cd3862070a016a8ec92cd6b79d43b74");
     assertThat(BluuApprovalCarrier.validatedBundle(root, List.of(a, b), 2)).containsExactly(a, b);
     assertThatThrownBy(() -> BluuApprovalCarrier.validatedBundle(root, List.of(b, a), 2))
         .hasMessageContaining("Keccak");
+  }
+
+  @Test
+  void old65ByteStrideIsNotAnIndex() {
+    final byte[] raw = new byte[198];
+    raw[65] = 1;
+    raw[130] = 2;
+    assertThatThrownBy(
+            () -> BluuApprovalCarrier.validatedBundle(Bytes32.ZERO, List.of(Bytes.wrap(raw)), 1))
+        .hasMessageContaining("roster indices");
   }
 }

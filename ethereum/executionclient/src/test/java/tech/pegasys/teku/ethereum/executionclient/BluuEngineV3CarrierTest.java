@@ -54,9 +54,9 @@ class BluuEngineV3CarrierTest {
       "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347";
   // Independently calculated using ethers.keccak256(ethers.encodeRlp([PROOF])).
   private static final String PROOF =
-      "0x" + "00".repeat(65) + "01" + "00".repeat(64) + "02" + "00".repeat(64);
+      "0x" + "00".repeat(66) + "01" + "00".repeat(65) + "02" + "00".repeat(65);
   private static final String NON_EMPTY =
-      "0x8524dc081d9de7e102e164b38908c64981e0fafd3f3b681be60f6fe6e01249ea";
+      "0xa266fbd89bac52308e3b58ac55e687cf1733793d897b6fb6729f0d08e48abb67";
 
   @Test
   void legacyWireIsByteIdentical() throws Exception {
@@ -116,8 +116,8 @@ class BluuEngineV3CarrierTest {
         .hasMessageContaining("one proof per transaction");
     wire.putArray("bluuApprovalBundle").add("0x1234");
     assertThatThrownBy(() -> mapper.treeToValue(wire, ExecutionPayloadV3.class))
-        .hasMessageContaining("195 bytes");
-    wire.putArray("bluuApprovalBundle").add("0x" + "00".repeat(195));
+        .hasMessageContaining("198 bytes");
+    wire.putArray("bluuApprovalBundle").add("0x" + "00".repeat(198));
     assertThatThrownBy(() -> mapper.treeToValue(wire, ExecutionPayloadV3.class))
         .hasMessageContaining("roster indices");
     wire.putArray("bluuApprovalBundle").add(PROOF);

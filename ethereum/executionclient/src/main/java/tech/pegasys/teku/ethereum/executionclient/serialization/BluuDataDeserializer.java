@@ -21,16 +21,25 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import java.io.IOException;
 import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.BluuApprovalCertificate;
 
 public abstract class BluuDataDeserializer<T> extends JsonDeserializer<T> {
   protected Bytes read(final JsonParser parser, final int length) throws IOException {
+    return read(parser, length, length, length + " bytes");
+  }
+
+  protected Bytes read(
+      final JsonParser parser, final int minLength, final int maxLength, final String expectation)
+      throws IOException {
     final String text = parser.getValueAsString();
     if (!parser.hasToken(JsonToken.VALUE_STRING)
         || text == null
-        || text.length() != 2 + 2 * length
+        || text.length() < 2 + 2 * minLength
+        || text.length() > 2 + 2 * maxLength
+        || (text.length() & 1) != 0
         || !text.startsWith("0x")) {
       throw JsonMappingException.from(
-          parser, "Invalid bluuApproval hex data: expected 0x-prefixed " + length + " bytes");
+          parser, "Invalid bluuApproval hex data: expected 0x-prefixed " + expectation);
     }
     return Bytes.fromHexString(text.substring(2));
   }
@@ -47,7 +56,11 @@ public abstract class BluuDataDeserializer<T> extends JsonDeserializer<T> {
     @Override
     public Bytes deserialize(final JsonParser parser, final DeserializationContext context)
         throws IOException {
-      return read(parser, 195);
+      return read(
+          parser,
+          BluuApprovalCertificate.MIN_RECORD_BYTES,
+          BluuApprovalCertificate.MAX_RECORD_BYTES,
+          "198 bytes or a bounded v2 record");
     }
   }
 }

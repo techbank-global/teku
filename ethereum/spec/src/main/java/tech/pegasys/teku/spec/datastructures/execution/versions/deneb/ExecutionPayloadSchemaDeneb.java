@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import tech.pegasys.teku.infrastructure.bytes.Bytes20;
 import tech.pegasys.teku.infrastructure.ssz.SszList;
+import tech.pegasys.teku.infrastructure.ssz.collections.SszByteList;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteVector;
 import tech.pegasys.teku.infrastructure.ssz.schema.SszListSchema;
 import tech.pegasys.teku.infrastructure.ssz.schema.SszPrimitiveSchemas;
@@ -61,6 +62,7 @@ public class ExecutionPayloadSchemaDeneb
 
   private final ExecutionPayloadDenebImpl defaultExecutionPayload;
   private final SszByteListSchema<Transaction> transactionSchema;
+  private final int bluuHaVersion;
 
   private static List<NamedSchema<?>> fields(
       final SpecConfigDeneb specConfig, final SchemaRegistry schemaRegistry) {
@@ -89,13 +91,14 @@ public class ExecutionPayloadSchemaDeneb
                         Withdrawal.SSZ_SCHEMA, specConfig.getMaxWithdrawalsPerPayload())),
                 namedSchema(BLOB_GAS_USED, SszPrimitiveSchemas.UINT64_SCHEMA),
                 namedSchema(EXCESS_BLOB_GAS, SszPrimitiveSchemas.UINT64_SCHEMA)));
-    if (specConfig.isBluuHaEnabled()) {
+    final int bluuHaVersion = specConfig.getBluuHaVersion();
+    if (bluuHaVersion != 0) {
       fields.add(namedSchema("bluu_approval_root", SszPrimitiveSchemas.BYTES32_SCHEMA));
-      fields.add(
-          namedSchema(
-              "bluu_approval_bundle",
-              SszListSchema.create(
-                  BluuHa.PROOF_SCHEMA, specConfig.getMaxTransactionsPerPayload())));
+      final SszListSchema<?, ?> bundleSchema =
+          bluuHaVersion == 2
+              ? SszListSchema.create(BluuHa.V2_RECORD_SCHEMA, BluuApprovalCertificate.MAX_RECORDS)
+              : SszListSchema.create(BluuHa.PROOF_SCHEMA, specConfig.getMaxTransactionsPerPayload());
+      fields.add(namedSchema("bluu_approval_bundle", bundleSchema));
     }
     return fields;
   }
@@ -105,13 +108,23 @@ public class ExecutionPayloadSchemaDeneb
     return (SszListSchema<SszByteVector, ?>) getChildSchema(getFieldIndex("bluu_approval_bundle"));
   }
 
+  @SuppressWarnings("unchecked")
+  SszListSchema<SszByteList, ?> getBluuV2BundleSchema() {
+    return (SszListSchema<SszByteList, ?>) getChildSchema(getFieldIndex("bluu_approval_bundle"));
+  }
+
+  public int getBluuHaVersion() {
+    return bluuHaVersion;
+  }
+
   public boolean isBluuHaEnabled() {
-    return getFieldNames().contains("bluu_approval_root");
+    return bluuHaVersion != 0;
   }
 
   public ExecutionPayloadSchemaDeneb(
       final SpecConfigDeneb specConfig, final SchemaRegistry schemaRegistry) {
     super("ExecutionPayloadDeneb", fields(specConfig, schemaRegistry));
+    this.bluuHaVersion = specConfig.getBluuHaVersion();
     this.transactionSchema = schemaRegistry.get(TRANSACTION_SCHEMA);
     this.defaultExecutionPayload = createFromBackingNode(getDefaultTree());
   }
