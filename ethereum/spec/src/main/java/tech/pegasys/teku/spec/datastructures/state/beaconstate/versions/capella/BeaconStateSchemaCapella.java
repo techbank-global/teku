@@ -17,6 +17,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static tech.pegasys.teku.spec.schemas.registry.SchemaTypes.HISTORICAL_SUMMARIES_SCHEMA;
 
 import com.google.common.annotations.VisibleForTesting;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszByte;
@@ -26,6 +27,7 @@ import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszPrimitiveListS
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszUInt64ListSchema;
 import tech.pegasys.teku.infrastructure.ssz.sos.SszField;
 import tech.pegasys.teku.infrastructure.ssz.tree.TreeNode;
+import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.config.SpecConfig;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconStateSchema;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.common.AbstractBeaconStateSchema;
@@ -42,7 +44,10 @@ public class BeaconStateSchemaCapella
 
   @VisibleForTesting
   BeaconStateSchemaCapella(final SpecConfig specConfig, final SchemaRegistry schemaRegistry) {
-    super("BeaconStateCapella", getUniqueFields(specConfig, schemaRegistry), specConfig);
+    super(
+        "BeaconStateCapella",
+        getCappedUniqueFields(specConfig, schemaRegistry, SpecMilestone.CAPELLA),
+        specConfig);
   }
 
   public static List<SszField> getUniqueFields(
@@ -66,6 +71,82 @@ public class BeaconStateSchemaCapella
             BeaconStateSchemaBellatrix.getUniqueFields(specConfig, schemaRegistry).stream(),
             newFields.stream())
         .toList();
+  }
+
+  public static List<SszField> getCappedUniqueFields(
+      final SpecConfig specConfig,
+      final SchemaRegistry schemaRegistry,
+      final SpecMilestone schemaFork) {
+    return withIssuanceFields(
+        getUniqueFields(specConfig, schemaRegistry),
+        specConfig,
+        schemaFork,
+        HISTORICAL_SUMMARIES_FIELD_INDEX + 1);
+  }
+
+  public static List<SszField> withIssuanceFields(
+      final List<SszField> forkFields,
+      final SpecConfig specConfig,
+      final SpecMilestone schemaFork,
+      final int first) {
+    if (specConfig.getAggregateIssuancePolicy().isEmpty()) {
+      return forkFields;
+    }
+
+    final boolean electraGenesis =
+        specConfig.getAltairForkEpoch().isZero()
+            && specConfig.getBellatrixForkEpoch().isZero()
+            && specConfig.getDenebForkEpoch().isZero()
+            && specConfig.getElectraForkEpoch().isZero()
+            && specConfig.getBluuHaVersion() != 1; // The legacy HA wire format stays on Deneb.
+    final boolean denebGenesis =
+        specConfig.getDenebForkEpoch().isZero() && specConfig.isBluuHaEnabled();
+    checkArgument(
+        specConfig.getCapellaForkEpoch().isZero()
+            && (electraGenesis
+                || ((denebGenesis
+                        || specConfig.getDenebForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH))
+                    && specConfig.getElectraForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)))
+            && specConfig.getFuluForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+            && specConfig.getGloasForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+            && specConfig.getHezeForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+            && specConfig.getEphemeryResetPeriod().isEmpty(),
+        "aggregate issuance requires a supported Capella, Deneb HA or Electra genesis with no later"
+            + " forks or resets");
+
+    // The registry also constructs inactive schemas; extend only the active genesis schema.
+    final SpecMilestone genesisFork =
+        electraGenesis
+            ? SpecMilestone.ELECTRA
+            : denebGenesis ? SpecMilestone.DENEB : SpecMilestone.CAPELLA;
+    if (schemaFork != genesisFork) {
+      return forkFields;
+    }
+
+    // Preserve the original indices 28–31 on Capella/Deneb; append after Electra's own fields.
+    final List<SszField> fields = new ArrayList<>(forkFields);
+
+    fields.add(
+        new SszField(
+            first,
+            BeaconStateFields.ISSUANCE_CONFIG_COMMITMENT,
+            () -> SszPrimitiveSchemas.BYTES32_SCHEMA));
+    fields.add(
+        new SszField(
+            first + 1, BeaconStateFields.ISSUANCE_TOTAL, () -> SszPrimitiveSchemas.UINT64_SCHEMA));
+    fields.add(
+        new SszField(
+            first + 2,
+            BeaconStateFields.ISSUANCE_PENDING_WEIGHTS,
+            () ->
+                SszListSchema.create(
+                    SszPrimitiveSchemas.UINT64_SCHEMA, specConfig.getValidatorRegistryLimit())));
+    fields.add(
+        new SszField(
+            first + 3,
+            BeaconStateFields.ISSUANCE_SETTLED_EPOCHS,
+            () -> SszPrimitiveSchemas.UINT64_SCHEMA));
+    return List.copyOf(fields);
   }
 
   @SuppressWarnings("unchecked")

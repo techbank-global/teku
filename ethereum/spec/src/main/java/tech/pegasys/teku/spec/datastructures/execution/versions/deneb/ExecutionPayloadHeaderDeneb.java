@@ -14,10 +14,19 @@
 package tech.pegasys.teku.spec.datastructures.execution.versions.deneb;
 
 import java.util.Optional;
+import org.apache.tuweni.bytes.Bytes32;
 import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.datastructures.execution.versions.capella.ExecutionPayloadHeaderCapella;
 
 public interface ExecutionPayloadHeaderDeneb extends ExecutionPayloadHeaderCapella {
+
+  default Optional<Bytes32> getBluuApprovalRoot() {
+    return Optional.empty();
+  }
+
+  default Optional<Bytes32> getBluuApprovalBundleSszRoot() {
+    return Optional.empty();
+  }
 
   UInt64 getBlobGasUsed();
 

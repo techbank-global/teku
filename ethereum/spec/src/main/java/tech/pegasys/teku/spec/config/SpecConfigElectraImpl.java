@@ -20,6 +20,7 @@ import tech.pegasys.teku.spec.SpecMilestone;
 
 public class SpecConfigElectraImpl extends DelegatingSpecConfigDeneb implements SpecConfigElectra {
 
+  private final Optional<BluuElectraStakePolicy> bluuElectraStakePolicy;
   private final UInt64 minPerEpochChurnLimitElectra;
 
   private final UInt64 minActivationBalance;
@@ -79,6 +80,12 @@ public class SpecConfigElectraImpl extends DelegatingSpecConfigDeneb implements 
     this.maxBlobsPerBlockElectra = maxBlobsPerBlockElectra;
     this.maxRequestBlobSidecarsElectra = maxRequestBlobSidecarsElectra;
     this.blobSidecarSubnetCountElectra = blobSidecarSubnetCountElectra;
+    this.bluuElectraStakePolicy = BluuElectraStakePolicy.fromConfig(this);
+  }
+
+  @Override
+  public Optional<BluuElectraStakePolicy> getBluuElectraStakePolicy() {
+    return bluuElectraStakePolicy;
   }
 
   @Override
@@ -191,6 +198,7 @@ public class SpecConfigElectraImpl extends DelegatingSpecConfigDeneb implements 
     }
     final SpecConfigElectraImpl that = (SpecConfigElectraImpl) o;
     return Objects.equals(specConfig, that.specConfig)
+        && bluuElectraStakePolicy.equals(that.bluuElectraStakePolicy)
         && Objects.equals(minPerEpochChurnLimitElectra, that.minPerEpochChurnLimitElectra)
         && Objects.equals(minActivationBalance, that.minActivationBalance)
         && Objects.equals(maxEffectiveBalanceElectra, that.maxEffectiveBalanceElectra)
@@ -215,6 +223,7 @@ public class SpecConfigElectraImpl extends DelegatingSpecConfigDeneb implements 
   public int hashCode() {
     return Objects.hash(
         specConfig,
+        bluuElectraStakePolicy,
         minPerEpochChurnLimitElectra,
         minActivationBalance,
         maxEffectiveBalanceElectra,

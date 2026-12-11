@@ -299,6 +299,16 @@ public abstract class AbstractExecutionEngineClient implements ExecutionEngineCl
   }
 
   @Override
+  public SafeFuture<Response<Boolean>> setBluuApprovalContextV1(
+      final BluuApprovalContextV1 context) {
+    return doRequest(
+        "engine_setBluuApprovalContextV1",
+        List.of(context),
+        Boolean.class,
+        EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT);
+  }
+
+  @Override
   public SafeFuture<Response<List<String>>> exchangeCapabilities(final List<String> capabilities) {
     return doRequest(
         "engine_exchangeCapabilities",
@@ -353,6 +363,20 @@ public abstract class AbstractExecutionEngineClient implements ExecutionEngineCl
             .constructCollectionType(List.class, ExecutionPayloadBodyV2.class),
         GET_PAYLOAD_BODIES_TIMEOUT);
   }
+
+  public SafeFuture<Response<String>> getChainId() {
+    return doRequest("eth_chainId", List.of(), String.class, EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT);
+  }
+
+  public SafeFuture<Response<ExecutionGenesis>> getGenesis() {
+    return doRequest(
+        "eth_getBlockByNumber",
+        list("0x0", false),
+        ExecutionGenesis.class,
+        EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT);
+  }
+
+  public record ExecutionGenesis(String hash, String number, String difficulty) {}
 
   private SafeFuture<PowBlock> doEthBlockRequest(final String method, final List<Object> params) {
     return doRequest(method, params, EthBlockResult.class, EL_ENGINE_NON_BLOCK_EXECUTION_TIMEOUT)

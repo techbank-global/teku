@@ -218,7 +218,8 @@ public class SpecConfigBuilder {
         && slotDurationMs != secondsPerSlot * 1000) {
       throw new IllegalArgumentException(
           String.format(
-              "The specified network configuration had both SLOT_DURATION_MS (%d) and SECONDS_PER_SLOT(%d) defined, and they were inconsistent.",
+              "The specified network configuration had both SLOT_DURATION_MS (%d) and"
+                  + " SECONDS_PER_SLOT(%d) defined, and they were inconsistent.",
               slotDurationMs, secondsPerSlot));
     }
     // defaulting for compatibility
@@ -517,6 +518,26 @@ public class SpecConfigBuilder {
               String.join(", ", fieldsFailingValidation)));
     }
     builderChain.validate();
+    final int bluuHaVersion = SpecConfig.bluuHaVersion(rawConfig);
+    final boolean electraDisabled = electraForkEpoch.equals(FAR_FUTURE_EPOCH);
+    final boolean postElectraForksDisabled =
+        fuluForkEpoch.equals(FAR_FUTURE_EPOCH)
+            && gloasForkEpoch.equals(FAR_FUTURE_EPOCH)
+            && hezeForkEpoch.equals(FAR_FUTURE_EPOCH);
+    if (bluuHaVersion == 1) {
+      checkArgument(
+          electraDisabled && postElectraForksDisabled,
+          "BLUU_HA_VERSION=1 does not support Electra or later forks");
+    } else if (bluuHaVersion == 2) {
+      checkArgument(
+          altairForkEpoch.isZero()
+              && bellatrixForkEpoch.isZero()
+              && capellaForkEpoch.isZero()
+              && denebForkEpoch.isZero()
+              && (electraDisabled || electraForkEpoch.isZero())
+              && postElectraForksDisabled,
+          "BLUU_HA_VERSION=2 requires Deneb or Electra from genesis and no later forks");
+    }
   }
 
   public SpecConfigBuilder rawConfig(final Map<String, ?> rawConfig) {

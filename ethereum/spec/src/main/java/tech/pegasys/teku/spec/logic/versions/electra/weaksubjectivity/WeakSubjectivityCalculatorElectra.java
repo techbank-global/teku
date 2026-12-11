@@ -17,6 +17,7 @@ import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.config.SpecConfigElectra;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.electra.BeaconStateElectra;
+import tech.pegasys.teku.spec.logic.common.helpers.UInt64Math;
 import tech.pegasys.teku.spec.logic.common.weaksubjectivity.WeakSubjectivityCalculator;
 import tech.pegasys.teku.spec.logic.versions.electra.helpers.BeaconStateAccessorsElectra;
 import tech.pegasys.teku.spec.logic.versions.electra.helpers.MiscHelpersElectra;
@@ -49,7 +50,7 @@ public class WeakSubjectivityCalculatorElectra extends WeakSubjectivityCalculato
   protected UInt64 computeWeakSubjectivityPeriodFromTotalActiveBalance(
       final UInt64 totalActiveBalance, final UInt64 delta) {
     final UInt64 epochsForValidatorSetChurn =
-        SAFETY_DECAY.times(totalActiveBalance).dividedBy(delta.times(2).times(100));
+        UInt64Math.multiplyDivide(SAFETY_DECAY, totalActiveBalance, delta.times(200));
     return epochsForValidatorSetChurn.plus(specConfig.getMinValidatorWithdrawabilityDelay());
   }
 }

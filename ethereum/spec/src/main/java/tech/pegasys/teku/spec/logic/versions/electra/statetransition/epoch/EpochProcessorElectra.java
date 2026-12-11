@@ -27,6 +27,7 @@ import tech.pegasys.teku.infrastructure.ssz.SszMutableList;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszUInt64List;
 import tech.pegasys.teku.infrastructure.time.TimeProvider;
 import tech.pegasys.teku.infrastructure.unsigned.UInt64;
+import tech.pegasys.teku.spec.config.BluuElectraStakePolicy;
 import tech.pegasys.teku.spec.config.SpecConfig;
 import tech.pegasys.teku.spec.config.SpecConfigElectra;
 import tech.pegasys.teku.spec.datastructures.state.Validator;
@@ -52,6 +53,7 @@ import tech.pegasys.teku.spec.schemas.SchemaDefinitionsElectra;
 
 public class EpochProcessorElectra extends EpochProcessorCapella {
 
+  private final Optional<BluuElectraStakePolicy> bluuStakePolicy;
   private final UInt64 minActivationBalance;
   private final BeaconStateAccessorsElectra stateAccessorsElectra;
   private final SchemaDefinitionsElectra schemaDefinitionsElectra;
@@ -76,6 +78,7 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
         validatorStatusFactory,
         schemaDefinitions,
         timeProvider);
+    this.bluuStakePolicy = specConfig.getBluuElectraStakePolicy();
     this.minActivationBalance =
         specConfig.toVersionElectra().orElseThrow().getMinActivationBalance();
     this.stateAccessorsElectra = BeaconStateAccessorsElectra.required(beaconStateAccessors);
@@ -100,6 +103,8 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
       final UInt64 activationEpoch =
           miscHelpers.computeActivationExitEpoch(miscHelpers.computeEpochAtSlot(state.getSlot()));
 
+      int activationsRemaining =
+          bluuStakePolicy.map(BluuElectraStakePolicy::entriesPerEpoch).orElse(Integer.MAX_VALUE);
       for (int index = 0; index < validators.size(); index++) {
         final ValidatorStatus status = statuses.get(index);
 
@@ -111,8 +116,9 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
         } else if (status.isActiveInCurrentEpoch()
             && status.getCurrentEpochEffectiveBalance().isLessThanOrEqualTo(ejectionBalance)) {
           beaconStateMutators.initiateValidatorExit(state, index, validatorExitContextSupplier);
-        } else if (isEligibleForActivation(finalizedEpoch, validator)) {
+        } else if (activationsRemaining > 0 && isEligibleForActivation(finalizedEpoch, validator)) {
           state.getValidators().update(index, v -> v.withActivationEpoch(activationEpoch));
+          activationsRemaining--;
         }
       }
     } catch (IllegalArgumentException e) {
@@ -186,6 +192,12 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
   /** apply_pending_deposit */
   @Override
   public void applyPendingDeposits(final MutableBeaconState state, final PendingDeposit deposit) {
+    if (bluuStakePolicy.isPresent()) {
+      if (isEligibleBluuDeposit(state, deposit, bluuStakePolicy.orElseThrow())) {
+        addPendingDepositValidator(state, deposit);
+      }
+      return;
+    }
     validatorsUtil
         .getValidatorIndex(state, deposit.getPublicKey())
         .ifPresentOrElse(
@@ -193,13 +205,29 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
                 beaconStateMutators.increaseBalance(state, validatorIndex, deposit.getAmount()),
             () -> {
               if (isValidPendingDepositSignature(deposit)) {
-                beaconStateMutators.addValidatorToRegistry(
-                    state,
-                    deposit.getPublicKey(),
-                    deposit.getWithdrawalCredentials(),
-                    deposit.getAmount());
+                addPendingDepositValidator(state, deposit);
               }
             });
+  }
+
+  private void addPendingDepositValidator(
+      final MutableBeaconState state, final PendingDeposit deposit) {
+    beaconStateMutators.addValidatorToRegistry(
+        state, deposit.getPublicKey(), deposit.getWithdrawalCredentials(), deposit.getAmount());
+  }
+
+  private boolean isEligibleBluuDeposit(
+      final MutableBeaconState state,
+      final PendingDeposit deposit,
+      final BluuElectraStakePolicy policy) {
+    return policy.permits(deposit.getAmount(), deposit.getWithdrawalCredentials())
+        && validatorsUtil.getValidatorIndex(state, deposit.getPublicKey()).isEmpty()
+        && MiscHelpersElectra.required(miscHelpers)
+            .isValidBluuDepositSignature(
+                deposit.getPublicKey(),
+                deposit.getWithdrawalCredentials(),
+                deposit.getAmount(),
+                deposit.getSignature());
   }
 
   private boolean isValidPendingDepositSignature(final PendingDeposit deposit) {
@@ -222,6 +250,10 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
   @Override
   public void processPendingDeposits(final MutableBeaconState state) {
     final MutableBeaconStateElectra stateElectra = MutableBeaconStateElectra.required(state);
+    if (bluuStakePolicy.isPresent()) {
+      processBluuPendingDeposits(stateElectra, bluuStakePolicy.orElseThrow());
+      return;
+    }
 
     final UInt64 nextEpoch = beaconStateAccessors.getCurrentEpoch(state).plus(UInt64.ONE);
     final UInt64 availableForProcessing =
@@ -300,6 +332,39 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
     }
   }
 
+  private void processBluuPendingDeposits(
+      final MutableBeaconStateElectra state, final BluuElectraStakePolicy policy) {
+    final SszMutableList<PendingDeposit> pending = state.getPendingDeposits();
+    final UInt64 finalizedSlot =
+        miscHelpers.computeStartSlotAtEpoch(state.getFinalizedCheckpoint().getEpoch());
+    final int scanLimit =
+        Math.min(
+            pending.size(), SpecConfigElectra.required(specConfig).getMaxPendingDepositsPerEpoch());
+    int inspected = 0;
+    int admitted = 0;
+    while (inspected < scanLimit) {
+      final PendingDeposit deposit = pending.get(inspected);
+      if (mustWaitForEth1BridgeDeposits(deposit, state)
+          || deposit.getSlot().isGreaterThan(finalizedSlot)) {
+        break;
+      }
+      if (isEligibleBluuDeposit(state, deposit, policy)) {
+        if (admitted == policy.entriesPerEpoch()) {
+          break;
+        }
+        addPendingDepositValidator(state, deposit);
+        admitted++;
+      }
+      inspected++;
+    }
+    state.setPendingDeposits(
+        schemaDefinitionsElectra
+            .getPendingDepositsSchema()
+            .createFromElements(pending.asList().subList(inspected, pending.size())));
+    // Whole-validator budgets cannot be borrowed from an idle epoch.
+    state.setDepositBalanceToConsume(ZERO);
+  }
+
   public boolean mustWaitForEth1BridgeDeposits(
       final PendingDeposit deposit, final BeaconStateElectra state) {
     // Is deposit request
@@ -363,13 +428,18 @@ public class EpochProcessorElectra extends EpochProcessorCapella {
     final UInt64 totalBalance =
         validatorStatuses.getTotalBalances().getCurrentEpochActiveValidators();
     final UInt64 epoch = beaconStateAccessors.getCurrentEpoch(state);
+    final int multiplier = getProportionalSlashingMultiplier();
+    // Once the unscaled sum reaches ceil(total / multiplier), the adjusted result is saturated.
+    final UInt64 saturation = totalBalance.decrement().dividedBy(multiplier).increment();
+    UInt64 slashedBalance = ZERO;
+    for (final UInt64 slash : state.getSlashings().asListUnboxed()) {
+      slashedBalance = slashedBalance.plus(slash.min(saturation.minus(slashedBalance)));
+      if (slashedBalance.equals(saturation)) {
+        break;
+      }
+    }
     final UInt64 adjustedTotalSlashingBalance =
-        state
-            .getSlashings()
-            .streamUnboxed()
-            .reduce(ZERO, UInt64::plus)
-            .times(getProportionalSlashingMultiplier())
-            .min(totalBalance);
+        slashedBalance.equals(saturation) ? totalBalance : slashedBalance.times(multiplier);
 
     final List<ValidatorStatus> validatorStatusList = validatorStatuses.getStatuses();
     final int halfEpochsPerSlashingsVector = specConfig.getEpochsPerSlashingsVector() / 2;

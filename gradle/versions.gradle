@@ -136,6 +136,7 @@ dependencyManagement {
 		dependencySet(group: 'org.hyperledger.besu.internal', version: '26.9.0') {
 			entry 'besu-metrics-core'
 			entry 'besu-ethereum-core'
+			entry 'besu-ethereum-rlp'
 			entry 'besu-config'
 		}
 		dependencySet(group: 'org.hyperledger.besu', version: '26.9.0') {

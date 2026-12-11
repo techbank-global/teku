@@ -28,10 +28,12 @@ import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszPrimitiveListS
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszUInt64ListSchema;
 import tech.pegasys.teku.infrastructure.ssz.sos.SszField;
 import tech.pegasys.teku.infrastructure.ssz.tree.TreeNode;
+import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.config.SpecConfig;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconStateSchema;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.common.AbstractBeaconStateSchema;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.common.BeaconStateFields;
+import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.capella.BeaconStateSchemaCapella;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.deneb.BeaconStateSchemaDeneb;
 import tech.pegasys.teku.spec.datastructures.state.versions.electra.PendingConsolidation;
 import tech.pegasys.teku.spec.datastructures.state.versions.electra.PendingDeposit;
@@ -52,7 +54,14 @@ public class BeaconStateSchemaElectra
 
   @VisibleForTesting
   BeaconStateSchemaElectra(final SpecConfig specConfig, final SchemaRegistry schemaRegistry) {
-    super("BeaconStateElectra", getUniqueFields(specConfig, schemaRegistry), specConfig);
+    super(
+        "BeaconStateElectra",
+        BeaconStateSchemaCapella.withIssuanceFields(
+            getUniqueFields(specConfig, schemaRegistry),
+            specConfig,
+            SpecMilestone.ELECTRA,
+            PENDING_CONSOLIDATIONS_FIELD_INDEX + 1),
+        specConfig);
   }
 
   public static List<SszField> getUniqueFields(

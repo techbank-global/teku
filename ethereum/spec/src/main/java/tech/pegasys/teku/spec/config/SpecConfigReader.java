@@ -53,6 +53,7 @@ import tech.pegasys.teku.spec.config.builder.FuluBuilder;
 import tech.pegasys.teku.spec.config.builder.GloasBuilder;
 import tech.pegasys.teku.spec.config.builder.HezeBuilder;
 import tech.pegasys.teku.spec.config.builder.SpecConfigBuilder;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuancePolicy;
 
 public class SpecConfigReader {
   private static final Logger LOG = LogManager.getLogger();
@@ -149,6 +150,13 @@ public class SpecConfigReader {
   void loadFromMap(final Map<String, Object> rawValues, final boolean ignoreUnknownConfigItems) {
     final Map<String, Object> unprocessedConfig = new HashMap<>(rawValues);
     final Map<String, Object> apiSpecConfig = new HashMap<>(rawValues);
+    SpecConfig.bluuHaVersion(rawValues);
+    SpecConfig.bluuValidatorStakeGwei(rawValues);
+    unprocessedConfig.remove("BLUU_HA_VERSION");
+    unprocessedConfig.remove("BLUU_VALIDATOR_STAKE_GWEI");
+    BluuElectraStakePolicy.CONFIG_KEYS.forEach(unprocessedConfig::remove);
+    AggregateIssuancePolicy.fromRawConfig(rawValues);
+    AggregateIssuancePolicy.CONFIG_KEYS.forEach(unprocessedConfig::remove);
     // Remove any keys that we're ignoring
     KEYS_TO_IGNORE.forEach(
         key -> {

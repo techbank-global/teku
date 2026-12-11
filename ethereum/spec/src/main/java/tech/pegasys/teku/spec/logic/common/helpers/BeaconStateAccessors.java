@@ -114,7 +114,8 @@ public abstract class BeaconStateAccessors {
     final UInt64 maxLookaheadEpoch = getMaxLookaheadEpoch(stateEpoch);
     checkArgument(
         epoch.isLessThanOrEqualTo(maxLookaheadEpoch),
-        "Cannot get active validator indices from an epoch beyond the seed lookahead period. Requested epoch %s from state in epoch %s",
+        "Cannot get active validator indices from an epoch beyond the seed lookahead period."
+            + " Requested epoch %s from state in epoch %s",
         epoch,
         stateEpoch);
     return BeaconStateCache.getTransitionCaches(state)
@@ -199,7 +200,8 @@ public abstract class BeaconStateAccessors {
       final BeaconState beaconState, final int committeePercent) {
     final UInt64 committeeWeight =
         getTotalActiveUnslashedBalance(beaconState).dividedBy(config.getSlotsPerEpoch());
-    return committeeWeight.times(committeePercent).dividedBy(100);
+    return UInt64Math.multiplyDivide(
+        committeeWeight, UInt64.valueOf(committeePercent), UInt64.valueOf(100));
   }
 
   /**
@@ -253,7 +255,8 @@ public abstract class BeaconStateAccessors {
       final BeaconState state, final UInt64 requestedSlot) {
     checkArgument(
         canCalculateProposerIndexAtSlot(state, requestedSlot),
-        "get_beacon_proposer_index is only used for requesting a slot in the current epoch (or next epoch in FULU). Requested slot %s, state slot %s",
+        "get_beacon_proposer_index is only used for requesting a slot in the current epoch (or next"
+            + " epoch in FULU). Requested slot %s, state slot %s",
         requestedSlot,
         state.getSlot());
   }

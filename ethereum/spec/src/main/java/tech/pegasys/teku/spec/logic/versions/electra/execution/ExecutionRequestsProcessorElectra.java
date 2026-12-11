@@ -13,6 +13,7 @@
 
 package tech.pegasys.teku.spec.logic.versions.electra.execution;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static tech.pegasys.teku.infrastructure.unsigned.UInt64.ZERO;
 import static tech.pegasys.teku.spec.config.SpecConfig.FAR_FUTURE_EPOCH;
 import static tech.pegasys.teku.spec.config.SpecConfigElectra.FULL_EXIT_REQUEST_AMOUNT;
@@ -96,6 +97,11 @@ public class ExecutionRequestsProcessorElectra implements ExecutionRequestsProce
       if (stateElectra
           .getDepositRequestsStartIndex()
           .equals(SpecConfigElectra.UNSET_DEPOSIT_REQUESTS_START_INDEX)) {
+        if (specConfig.getBluuElectraStakePolicy().isPresent()) {
+          checkArgument(
+              depositRequest.getIndex().isZero(),
+              "First Bluu EIP-6110 request must have index zero (empty legacy bridge)");
+        }
         stateElectra.setDepositRequestsStartIndex(depositRequest.getIndex());
       }
       pendingDeposits.append(
@@ -155,7 +161,8 @@ public class ExecutionRequestsProcessorElectra implements ExecutionRequestsProce
               predicates.hasExecutionWithdrawalCredential(validator);
           if (!hasExecutionAddress) {
             LOG.debug(
-                "process_withdrawal_request: validator index {} does not have withdrawal credentials set",
+                "process_withdrawal_request: validator index {} does not have withdrawal"
+                    + " credentials set",
                 validatorIndex);
             return;
           }
@@ -267,6 +274,9 @@ public class ExecutionRequestsProcessorElectra implements ExecutionRequestsProce
   @Override
   public void processConsolidationRequests(
       final MutableBeaconState state, final List<ConsolidationRequest> consolidationRequests) {
+    if (specConfig.getBluuElectraStakePolicy().isPresent()) {
+      return; // Includes self-consolidation, which would create an internal pending top-up.
+    }
     LOG.debug(
         "process_consolidation_request: {} consolidation requests to process from block at "
             + "slot {}",
@@ -298,7 +308,8 @@ public class ExecutionRequestsProcessorElectra implements ExecutionRequestsProce
     // Verify that source != target, so a consolidation cannot be used as an exit
     if (consolidationRequest.getSourcePubkey().equals(consolidationRequest.getTargetPubkey())) {
       LOG.debug(
-          "process_consolidation_request: source_pubkey and target_pubkey must be different (pubkey = {})",
+          "process_consolidation_request: source_pubkey and target_pubkey must be different (pubkey"
+              + " = {})",
           consolidationRequest.getSourcePubkey().toAbbreviatedString());
       return;
     }
@@ -414,7 +425,8 @@ public class ExecutionRequestsProcessorElectra implements ExecutionRequestsProce
             sourceValidatorIndex,
             v -> v.withExitEpoch(exitEpoch).withWithdrawableEpoch(withdrawableEpoch));
     LOG.debug(
-        "process_consolidation_request: updated validator {} with exit_epoch = {}, withdrawable_epoch = {}",
+        "process_consolidation_request: updated validator {} with exit_epoch = {},"
+            + " withdrawable_epoch = {}",
         sourceValidatorIndex,
         exitEpoch,
         withdrawableEpoch);

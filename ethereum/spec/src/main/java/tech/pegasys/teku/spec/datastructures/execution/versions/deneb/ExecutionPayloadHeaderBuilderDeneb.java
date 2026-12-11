@@ -15,7 +15,11 @@ package tech.pegasys.teku.spec.datastructures.execution.versions.deneb;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import java.util.Optional;
 import java.util.function.Supplier;
+import org.apache.tuweni.bytes.Bytes;
+import org.apache.tuweni.bytes.Bytes32;
+import tech.pegasys.teku.infrastructure.crypto.Hash;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteVector;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszBytes32;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt256;
@@ -27,6 +31,26 @@ import tech.pegasys.teku.spec.datastructures.execution.versions.capella.Executio
 
 public class ExecutionPayloadHeaderBuilderDeneb extends ExecutionPayloadHeaderBuilderCapella {
   private ExecutionPayloadHeaderSchemaDeneb schema;
+
+  private Bytes32 approvalRoot;
+  private Bytes32 bundleRoot;
+
+  public ExecutionPayloadHeaderBuilderDeneb bluuApproval(
+      final Bytes32 root, final Bytes32 bundleRoot) {
+    this.approvalRoot = checkNotNull(root);
+    this.bundleRoot = checkNotNull(bundleRoot);
+    return this;
+  }
+
+  /** Initialize the consensus carrier for an empty execution genesis, not a produced payload. */
+  public void bluuEmptyGenesisApproval() {
+    if (!UInt64.ZERO.equals(blockNumber) || !schema.isBluuHaEnabled()) {
+      throw new IllegalStateException("Expected an HA genesis execution header");
+    }
+    bluuApproval(
+        Hash.keccak256(Bytes.of(0xc0)),
+        schema.getHeaderOfDefaultPayload().getBluuApprovalBundleSszRoot().orElseThrow());
+  }
 
   protected UInt64 blobGasUsed;
   protected UInt64 excessBlobGas;
@@ -64,6 +88,11 @@ public class ExecutionPayloadHeaderBuilderDeneb extends ExecutionPayloadHeaderBu
   @Override
   public ExecutionPayloadHeader build() {
     validate();
+    final var extension =
+        BluuHa.headerFields(
+            schema.isBluuHaEnabled(),
+            Optional.ofNullable(approvalRoot),
+            Optional.ofNullable(bundleRoot));
     return new ExecutionPayloadHeaderDenebImpl(
         schema,
         SszBytes32.of(parentHash),
@@ -82,6 +111,7 @@ public class ExecutionPayloadHeaderBuilderDeneb extends ExecutionPayloadHeaderBu
         SszBytes32.of(transactionsRoot),
         SszBytes32.of(withdrawalsRoot),
         SszUInt64.of(blobGasUsed),
-        SszUInt64.of(excessBlobGas));
+        SszUInt64.of(excessBlobGas),
+        extension);
   }
 }

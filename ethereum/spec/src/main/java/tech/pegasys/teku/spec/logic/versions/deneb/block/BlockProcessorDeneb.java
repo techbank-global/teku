@@ -15,12 +15,15 @@ package tech.pegasys.teku.spec.logic.versions.deneb.block;
 
 import java.util.List;
 import java.util.Optional;
+import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import tech.pegasys.teku.infrastructure.ssz.SszList;
 import tech.pegasys.teku.spec.config.SpecConfigDeneb;
 import tech.pegasys.teku.spec.datastructures.blocks.blockbody.BeaconBlockBody;
 import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayload;
 import tech.pegasys.teku.spec.datastructures.execution.NewPayloadRequest;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.BluuApprovalCertificate;
+import tech.pegasys.teku.spec.datastructures.execution.versions.deneb.ExecutionPayloadDeneb;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.datastructures.type.SszKZGCommitment;
 import tech.pegasys.teku.spec.logic.common.helpers.BeaconStateMutators;
@@ -88,6 +91,20 @@ public class BlockProcessorDeneb extends BlockProcessorCapella {
     if (blobKzgCommitments.size() > maxBlobsPerBlock) {
       throw new BlockProcessingException(
           "Number of kzg commitments in block exceeds max blobs per block");
+    }
+    // An SSZ-decoded payload bypasses the builder, including during block import without an EL.
+    if (specConfig.getBluuHaVersion() == 2 && !beaconBlockBody.isBlinded()) {
+      final ExecutionPayloadDeneb payload =
+          ExecutionPayloadDeneb.required(extractExecutionPayload(beaconBlockBody));
+      final List<Bytes> proofs =
+          payload
+              .getBluuApprovalBundle()
+              .orElseThrow(() -> new BlockProcessingException("Missing bluuApprovalBundle"));
+      try {
+        BluuApprovalCertificate.validateBundle(proofs, payload.getTransactions().size());
+      } catch (final IllegalArgumentException e) {
+        throw new BlockProcessingException(e);
+      }
     }
     super.validateExecutionPayload(genericState, beaconBlockBody, payloadExecutor);
   }

@@ -17,7 +17,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static tech.pegasys.teku.infrastructure.crypto.Hash.getSha256Instance;
 import static tech.pegasys.teku.spec.logic.common.helpers.MathHelpers.bytesToUInt64;
 import static tech.pegasys.teku.spec.logic.common.helpers.MathHelpers.uint64ToBytes;
-import static tech.pegasys.teku.spec.logic.versions.electra.helpers.MiscHelpersElectra.MAX_RANDOM_VALUE;
+import static tech.pegasys.teku.spec.logic.versions.electra.helpers.MiscHelpersElectra.isSamplingCandidate;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -140,9 +140,7 @@ public class BeaconStateAccessorsElectra extends BeaconStateAccessorsDeneb {
       final int offset = (i % 16) * 2;
       final UInt64 randomValue = bytesToUInt64(randomBytes.slice(offset, 2));
       final UInt64 effectiveBalance = validators.get(candidateIndex).getEffectiveBalance();
-      if (effectiveBalance
-          .times(MAX_RANDOM_VALUE)
-          .isGreaterThanOrEqualTo(maxEffectiveBalance.times(randomValue))) {
+      if (isSamplingCandidate(effectiveBalance, maxEffectiveBalance, randomValue)) {
         syncCommitteeIndices.add(candidateIndex);
       }
       i++;

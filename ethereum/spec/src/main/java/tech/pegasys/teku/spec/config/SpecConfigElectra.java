@@ -31,6 +31,10 @@ public interface SpecConfigElectra extends SpecConfigDeneb, NetworkingSpecConfig
                         + specConfig.getClass().getSimpleName()));
   }
 
+  default Optional<BluuElectraStakePolicy> getBluuElectraStakePolicy() {
+    return BluuElectraStakePolicy.fromConfig(this);
+  }
+
   UInt64 getMinPerEpochChurnLimitElectra();
 
   UInt64 getMinActivationBalance();

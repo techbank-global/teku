@@ -25,6 +25,7 @@ import tech.pegasys.teku.spec.SpecVersion;
 import tech.pegasys.teku.spec.datastructures.blocks.BeaconBlockHeader;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconStateCache;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuance;
 import tech.pegasys.teku.spec.logic.common.statetransition.exceptions.EpochProcessingException;
 import tech.pegasys.teku.spec.logic.common.statetransition.exceptions.SlotProcessingException;
 
@@ -49,6 +50,11 @@ public class StateTransition {
       BeaconState state = preState;
 
       SpecVersion currentSpec = specProvider.getSpec(state.getSlot());
+      final int slotsPerEpoch = currentSpec.getSlotsPerEpoch();
+      currentSpec
+          .getConfig()
+          .getAggregateIssuancePolicy()
+          .ifPresent(policy -> AggregateIssuance.validateAtSlot(preState, policy, slotsPerEpoch));
       while (state.getSlot().compareTo(slot) < 0) {
         // Transition from current to new slot (advance by 1)
         final UInt64 currentSlot = state.getSlot();

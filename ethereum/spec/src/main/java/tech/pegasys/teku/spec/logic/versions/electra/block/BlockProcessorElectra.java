@@ -31,6 +31,7 @@ import tech.pegasys.teku.infrastructure.ssz.primitive.SszBytes32;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt64;
 import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.cache.IndexedAttestationCache;
+import tech.pegasys.teku.spec.config.BluuElectraStakePolicy;
 import tech.pegasys.teku.spec.config.SpecConfig;
 import tech.pegasys.teku.spec.config.SpecConfigElectra;
 import tech.pegasys.teku.spec.datastructures.blocks.blockbody.BeaconBlockBody;
@@ -71,6 +72,7 @@ import tech.pegasys.teku.spec.schemas.SchemaDefinitionsElectra;
 
 public class BlockProcessorElectra extends BlockProcessorDeneb {
 
+  private final Optional<BluuElectraStakePolicy> bluuStakePolicy;
   private final BeaconStateAccessorsElectra beaconStateAccessorsElectra;
   private final SchemaDefinitionsElectra schemaDefinitionsElectra;
   private final ExecutionRequestsDataCodec executionRequestsDataCodec;
@@ -106,6 +108,7 @@ public class BlockProcessorElectra extends BlockProcessorDeneb {
         operationValidator,
         schemaDefinitions,
         withdrawalsHelpers);
+    this.bluuStakePolicy = specConfig.getBluuElectraStakePolicy();
     this.beaconStateAccessorsElectra = beaconStateAccessors;
     this.schemaDefinitionsElectra = schemaDefinitions;
     this.executionRequestsDataCodec = executionRequestsDataCodec;
@@ -169,6 +172,10 @@ public class BlockProcessorElectra extends BlockProcessorDeneb {
   @Override
   protected void verifyOutstandingDepositsAreProcessed(
       final BeaconState state, final BeaconBlockBody body) {
+    if (bluuStakePolicy.isPresent()) {
+      checkArgument(body.getDeposits().isEmpty(), "The Bluu rehearsal uses only EIP-6110 deposits");
+      return;
+    }
     final UInt64 eth1DepositIndexLimit =
         state
             .getEth1Data()
@@ -183,7 +190,8 @@ public class BlockProcessorElectra extends BlockProcessorDeneb {
 
       checkArgument(
           body.getDeposits().size() == expectedDepositCount,
-          "process_operations: Verify that outstanding deposits are processed up to the maximum number of deposits");
+          "process_operations: Verify that outstanding deposits are processed up to the maximum"
+              + " number of deposits");
     } else {
       checkArgument(
           body.getDeposits().isEmpty(),
@@ -201,6 +209,9 @@ public class BlockProcessorElectra extends BlockProcessorDeneb {
       final Optional<Object2IntMap<BLSPublicKey>> maybePubkeyToIndexMap,
       final boolean signatureAlreadyVerified) {
 
+    if (bluuStakePolicy.isPresent() && !state.getSlot().isZero()) {
+      return; // Only the genesis manifest can use this path in the fresh rehearsal.
+    }
     // Find the validator index associated with this deposit, if it exists
     final Optional<Integer> existingIndex =
         maybePubkeyToIndexMap
@@ -215,13 +226,28 @@ public class BlockProcessorElectra extends BlockProcessorDeneb {
                 })
             .or(() -> validatorsUtil.getValidatorIndex(state, pubkey));
 
+    final Optional<UInt64> bluuStake = SpecConfig.bluuValidatorStakeGwei(specConfig.getRawConfig());
+    if ((bluuStake.isPresent() && (!amount.equals(bluuStake.get()) || existingIndex.isPresent()))
+        || (bluuStakePolicy.isPresent()
+            && !bluuStakePolicy.orElseThrow().permits(amount, withdrawalCredentials))) {
+      if (existingIndex.isEmpty()) {
+        handleInvalidDeposit(pubkey, maybePubkeyToIndexMap);
+      }
+      return;
+    }
+
     if (existingIndex.isEmpty()) {
       // This is a new validator
       // Verify the deposit signature (proof of possession) which is not checked by the deposit
       // contract
-      if (signatureAlreadyVerified
-          || miscHelpers.isValidDepositSignature(
-              pubkey, withdrawalCredentials, amount, signature)) {
+      final boolean validSignature =
+          bluuStakePolicy.isPresent()
+              ? MiscHelpersElectra.required(miscHelpers)
+                  .isValidBluuDepositSignature(pubkey, withdrawalCredentials, amount, signature)
+              : signatureAlreadyVerified
+                  || miscHelpers.isValidDepositSignature(
+                      pubkey, withdrawalCredentials, amount, signature);
+      if (validSignature) {
         beaconStateMutators.addValidatorToRegistry(state, pubkey, withdrawalCredentials, ZERO);
         final PendingDeposit deposit =
             schemaDefinitionsElectra

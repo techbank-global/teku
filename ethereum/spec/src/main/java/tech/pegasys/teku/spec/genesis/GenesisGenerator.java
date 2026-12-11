@@ -51,6 +51,7 @@ import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.fulu.Mut
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.gloas.BeaconStateSchemaGloas;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.gloas.MutableBeaconStateGloas;
 import tech.pegasys.teku.spec.datastructures.state.versions.gloas.BuilderPendingPayment;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuance;
 import tech.pegasys.teku.spec.logic.versions.electra.helpers.BeaconStateMutatorsElectra;
 import tech.pegasys.teku.spec.logic.versions.fulu.helpers.BeaconStateAccessorsFulu;
 import tech.pegasys.teku.spec.logic.versions.fulu.helpers.MiscHelpersFulu;
@@ -306,6 +307,9 @@ public class GenesisGenerator {
 
   public BeaconState getGenesisState() {
     finalizeState();
+    specConfig
+        .getAggregateIssuancePolicy()
+        .ifPresent(policy -> AggregateIssuance.initializeGenesis(state, policy));
     return state.commitChanges();
   }
 
@@ -332,9 +336,23 @@ public class GenesisGenerator {
 
   private void calculateDepositRoot() {
     final Eth1Data eth1Data = state.getEth1Data();
-    state.setEth1Data(
-        new Eth1Data(
-            depositDataList.hashTreeRoot(), eth1Data.getDepositCount(), eth1Data.getBlockHash()));
+    if (specConfig
+        .toVersionElectra()
+        .flatMap(config -> config.getBluuElectraStakePolicy())
+        .isPresent()) {
+      // The pre-funded, signed genesis roster is not an EL deposit contract history.
+      // Use the actual empty-bridge root/cursor; the first Prague request will have index zero.
+      state.setEth1DepositIndex(ZERO);
+      state.setEth1Data(
+          new Eth1Data(
+              depositDataList.getSchema().getDefault().hashTreeRoot(),
+              ZERO,
+              eth1Data.getBlockHash()));
+    } else {
+      state.setEth1Data(
+          new Eth1Data(
+              depositDataList.hashTreeRoot(), eth1Data.getDepositCount(), eth1Data.getBlockHash()));
+    }
   }
 
   private void updateGenesisTime(final UInt64 eth1Timestamp) {

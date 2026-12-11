@@ -95,6 +95,8 @@ public interface ExecutionEngineClient {
   SafeFuture<Response<ForkChoiceUpdatedResult>> forkChoiceUpdatedV4(
       ForkChoiceStateV1 forkChoiceState, Optional<PayloadAttributesV4> payloadAttributes);
 
+  SafeFuture<Response<Boolean>> setBluuApprovalContextV1(BluuApprovalContextV1 context);
+
   SafeFuture<Response<List<String>>> exchangeCapabilities(List<String> capabilities);
 
   SafeFuture<Response<List<ClientVersionV1>>> getClientVersionV1(ClientVersionV1 clientVersion);

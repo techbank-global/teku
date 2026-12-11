@@ -196,6 +196,12 @@ public class ThrottlingExecutionEngineClient implements ExecutionEngineClient {
   }
 
   @Override
+  public SafeFuture<Response<Boolean>> setBluuApprovalContextV1(
+      final BluuApprovalContextV1 context) {
+    return taskQueue.queueTask(() -> delegate.setBluuApprovalContextV1(context));
+  }
+
+  @Override
   public SafeFuture<Response<List<String>>> exchangeCapabilities(final List<String> capabilities) {
     return taskQueue.queueTask(() -> delegate.exchangeCapabilities(capabilities));
   }

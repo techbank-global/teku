@@ -23,6 +23,7 @@ import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.config.builder.SpecConfigBuilder;
 import tech.pegasys.teku.spec.logic.common.statetransition.blockvalidator.BatchSignatureVerifier;
+import tech.pegasys.teku.spec.logic.common.statetransition.epoch.AggregateIssuancePolicy;
 
 public interface SpecConfig extends NetworkingSpecConfig {
   // Non-configurable constants
@@ -36,6 +37,46 @@ public interface SpecConfig extends NetworkingSpecConfig {
   }
 
   Map<String, Object> getRawConfig();
+
+  default boolean isBluuHaEnabled() {
+    return getBluuHaVersion() != 0;
+  }
+
+  default int getBluuHaVersion() {
+    return bluuHaVersion(getRawConfig());
+  }
+
+  static int bluuHaVersion(final Map<String, Object> values) {
+    if (!values.containsKey("BLUU_HA_VERSION")) {
+      return 0;
+    }
+    return switch (String.valueOf(values.get("BLUU_HA_VERSION"))) {
+      case "1" -> 1;
+      case "2" -> 2;
+      default -> throw new IllegalArgumentException("BLUU_HA_VERSION must be 1 or 2");
+    };
+  }
+
+  /**
+   * Exact BLS validator deposit for a fresh Bluu chain, in gwei. Absent on Ethereum configs.
+   * 1_000_000 tokens at 18 decimals is 1_000_000_000_000_000 gwei.
+   */
+  static Optional<UInt64> bluuValidatorStakeGwei(final Map<String, Object> values) {
+    if (!values.containsKey("BLUU_VALIDATOR_STAKE_GWEI")) {
+      return Optional.empty();
+    }
+    final String raw = String.valueOf(values.get("BLUU_VALIDATOR_STAKE_GWEI"));
+    if (!"1000000000000000".equals(raw)) {
+      throw new IllegalArgumentException(
+          "BLUU_VALIDATOR_STAKE_GWEI must be 1000000000000000");
+    }
+    return Optional.of(UInt64.valueOf(raw));
+  }
+
+  /** Returns the explicitly configured aggregate issuance policy, or empty for vanilla chains. */
+  default Optional<AggregateIssuancePolicy> getAggregateIssuancePolicy() {
+    return AggregateIssuancePolicy.fromRawConfig(getRawConfig());
+  }
 
   // Config: Genesis
   int getMinGenesisActiveValidatorCount();

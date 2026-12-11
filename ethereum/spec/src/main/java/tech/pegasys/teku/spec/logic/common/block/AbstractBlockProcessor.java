@@ -772,6 +772,20 @@ public abstract class AbstractBlockProcessor implements BlockProcessor {
                 })
             .or(() -> validatorsUtil.getValidatorIndex(state, pubkey));
 
+    final Optional<UInt64> bluuStake = SpecConfig.bluuValidatorStakeGwei(specConfig.getRawConfig());
+    if (bluuStake.isPresent()) {
+      if (specConfig.getMaxEffectiveBalance().isLessThan(bluuStake.get())) {
+        throw new IllegalStateException(
+            "BLUU_VALIDATOR_STAKE_GWEI exceeds MAX_EFFECTIVE_BALANCE; the excess would be swept");
+      }
+      if (!amount.equals(bluuStake.get()) || existingIndex.isPresent()) {
+        if (existingIndex.isEmpty()) {
+          handleInvalidDeposit(pubkey, maybePubkeyToIndexMap);
+        }
+        return;
+      }
+    }
+
     if (existingIndex.isEmpty()) {
       // This is a new validator
       // Verify the deposit signature (proof of possession) which is not checked by the deposit

@@ -33,17 +33,18 @@ import static tech.pegasys.teku.spec.datastructures.execution.ExecutionPayloadFi
 import static tech.pegasys.teku.spec.schemas.registry.SchemaTypes.EXECUTION_PAYLOAD_SCHEMA;
 
 import it.unimi.dsi.fastutil.longs.LongList;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import tech.pegasys.teku.infrastructure.bytes.Bytes20;
-import tech.pegasys.teku.infrastructure.ssz.collections.SszByteList;
 import tech.pegasys.teku.infrastructure.ssz.collections.SszByteVector;
-import tech.pegasys.teku.infrastructure.ssz.containers.ContainerSchema17;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszBytes32;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt256;
 import tech.pegasys.teku.infrastructure.ssz.primitive.SszUInt64;
 import tech.pegasys.teku.infrastructure.ssz.schema.SszPrimitiveSchemas;
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszByteListSchema;
 import tech.pegasys.teku.infrastructure.ssz.schema.collections.SszByteVectorSchema;
+import tech.pegasys.teku.infrastructure.ssz.schema.impl.AbstractSszContainerSchema;
 import tech.pegasys.teku.infrastructure.ssz.tree.TreeNode;
 import tech.pegasys.teku.spec.config.SpecConfigDeneb;
 import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayload;
@@ -53,51 +54,49 @@ import tech.pegasys.teku.spec.datastructures.execution.ExecutionPayloadHeaderSch
 import tech.pegasys.teku.spec.schemas.registry.SchemaRegistry;
 
 public class ExecutionPayloadHeaderSchemaDeneb
-    extends ContainerSchema17<
-        ExecutionPayloadHeaderDenebImpl,
-        SszBytes32,
-        SszByteVector,
-        SszBytes32,
-        SszBytes32,
-        SszByteVector,
-        SszBytes32,
-        SszUInt64,
-        SszUInt64,
-        SszUInt64,
-        SszUInt64,
-        SszByteList,
-        SszUInt256,
-        SszBytes32,
-        SszBytes32,
-        SszBytes32,
-        SszUInt64,
-        SszUInt64>
+    extends AbstractSszContainerSchema<ExecutionPayloadHeaderDenebImpl>
     implements ExecutionPayloadHeaderSchema<ExecutionPayloadHeaderDenebImpl> {
 
   private final ExecutionPayloadHeaderDenebImpl defaultExecutionPayloadHeader;
   private final ExecutionPayloadHeaderDenebImpl executionPayloadHeaderOfDefaultPayload;
 
+  private static List<NamedSchema<?>> fields(final SpecConfigDeneb specConfig) {
+    final List<NamedSchema<?>> fields =
+        new ArrayList<>(
+            List.of(
+                namedSchema(PARENT_HASH, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(FEE_RECIPIENT, SszByteVectorSchema.create(Bytes20.SIZE)),
+                namedSchema(STATE_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(RECEIPTS_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(
+                    LOGS_BLOOM, SszByteVectorSchema.create(specConfig.getBytesPerLogsBloom())),
+                namedSchema(PREV_RANDAO, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(BLOCK_NUMBER, SszPrimitiveSchemas.UINT64_SCHEMA),
+                namedSchema(GAS_LIMIT, SszPrimitiveSchemas.UINT64_SCHEMA),
+                namedSchema(GAS_USED, SszPrimitiveSchemas.UINT64_SCHEMA),
+                namedSchema(TIMESTAMP, SszPrimitiveSchemas.UINT64_SCHEMA),
+                namedSchema(
+                    EXTRA_DATA, SszByteListSchema.create(specConfig.getMaxExtraDataBytes())),
+                namedSchema(BASE_FEE_PER_GAS, SszPrimitiveSchemas.UINT256_SCHEMA),
+                namedSchema(BLOCK_HASH, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(TRANSACTIONS_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(WITHDRAWALS_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
+                namedSchema(BLOB_GAS_USED, SszPrimitiveSchemas.UINT64_SCHEMA),
+                namedSchema(EXCESS_BLOB_GAS, SszPrimitiveSchemas.UINT64_SCHEMA)));
+    if (specConfig.isBluuHaEnabled()) {
+      fields.add(namedSchema("bluu_approval_root", SszPrimitiveSchemas.BYTES32_SCHEMA));
+      fields.add(namedSchema("bluu_approval_bundle_root", SszPrimitiveSchemas.BYTES32_SCHEMA));
+    }
+    return fields;
+  }
+
+  public boolean isBluuHaEnabled() {
+    return getFieldNames().contains("bluu_approval_root");
+  }
+
   public ExecutionPayloadHeaderSchemaDeneb(
       final SpecConfigDeneb specConfig, final SchemaRegistry schemaRegistry) {
-    super(
-        "ExecutionPayloadHeaderDeneb",
-        namedSchema(PARENT_HASH, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(FEE_RECIPIENT, SszByteVectorSchema.create(Bytes20.SIZE)),
-        namedSchema(STATE_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(RECEIPTS_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(LOGS_BLOOM, SszByteVectorSchema.create(specConfig.getBytesPerLogsBloom())),
-        namedSchema(PREV_RANDAO, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(BLOCK_NUMBER, SszPrimitiveSchemas.UINT64_SCHEMA),
-        namedSchema(GAS_LIMIT, SszPrimitiveSchemas.UINT64_SCHEMA),
-        namedSchema(GAS_USED, SszPrimitiveSchemas.UINT64_SCHEMA),
-        namedSchema(TIMESTAMP, SszPrimitiveSchemas.UINT64_SCHEMA),
-        namedSchema(EXTRA_DATA, SszByteListSchema.create(specConfig.getMaxExtraDataBytes())),
-        namedSchema(BASE_FEE_PER_GAS, SszPrimitiveSchemas.UINT256_SCHEMA),
-        namedSchema(BLOCK_HASH, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(TRANSACTIONS_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(WITHDRAWALS_ROOT, SszPrimitiveSchemas.BYTES32_SCHEMA),
-        namedSchema(BLOB_GAS_USED, SszPrimitiveSchemas.UINT64_SCHEMA),
-        namedSchema(EXCESS_BLOB_GAS, SszPrimitiveSchemas.UINT64_SCHEMA));
+    super("ExecutionPayloadHeaderDeneb", fields(specConfig));
 
     final ExecutionPayload defaultExecutionPayload =
         schemaRegistry.get(EXECUTION_PAYLOAD_SCHEMA).toVersionDenebRequired().getDefault();
@@ -113,6 +112,12 @@ public class ExecutionPayloadHeaderSchemaDeneb
 
   @Override
   public LongList getBlindedNodeGeneralizedIndices() {
+    if (isBluuHaEnabled()) {
+      return LongList.of(
+          getChildGeneralizedIndex(getFieldIndex(TRANSACTIONS_ROOT)),
+          getChildGeneralizedIndex(getFieldIndex(WITHDRAWALS_ROOT)),
+          getChildGeneralizedIndex(getFieldIndex("bluu_approval_bundle_root")));
+    }
     return LongList.of(
         getChildGeneralizedIndex(getFieldIndex(TRANSACTIONS_ROOT)),
         getChildGeneralizedIndex(getFieldIndex(WITHDRAWALS_ROOT)));
@@ -164,7 +169,11 @@ public class ExecutionPayloadHeaderSchemaDeneb
         SszBytes32.of(executionPayload.getTransactions().hashTreeRoot()),
         SszBytes32.of(executionPayload.getWithdrawals().hashTreeRoot()),
         SszUInt64.of(executionPayload.getBlobGasUsed()),
-        SszUInt64.of(executionPayload.getExcessBlobGas()));
+        SszUInt64.of(executionPayload.getExcessBlobGas()),
+        BluuHa.headerFields(
+            isBluuHaEnabled(),
+            executionPayload.getBluuApprovalRoot(),
+            executionPayload.getBluuApprovalBundleSszRoot()));
   }
 
   @Override

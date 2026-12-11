@@ -24,6 +24,7 @@ import tech.pegasys.teku.spec.config.SpecConfigAltair;
 import tech.pegasys.teku.spec.constants.ParticipationFlags;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.altair.BeaconStateAltair;
+import tech.pegasys.teku.spec.logic.common.helpers.UInt64Math;
 import tech.pegasys.teku.spec.logic.common.statetransition.epoch.RewardAndPenalty;
 import tech.pegasys.teku.spec.logic.common.statetransition.epoch.RewardAndPenalty.RewardComponent;
 import tech.pegasys.teku.spec.logic.common.statetransition.epoch.RewardAndPenaltyDeltas;
@@ -115,11 +116,12 @@ public class RewardsAndPenaltiesCalculatorAltair extends RewardsAndPenaltiesCalc
           getBaseReward(effectiveBalanceIncrement, baseRewardPerIncrement, validator);
       if (isUnslashedPrevEpochParticipatingIndex(validator, flagIndex)) {
         if (!isInactivityLeak()) {
-          final UInt64 rewardNumerator =
-              baseReward.times(weight).times(unslashedParticipatingIncrements);
           validatorDeltas.reward(
               getComponentForParticipationFlagIndex(flagIndex),
-              rewardNumerator.dividedBy(activeIncrements.times(WEIGHT_DENOMINATOR)));
+              UInt64Math.multiplyDivide(
+                  baseReward.times(weight),
+                  unslashedParticipatingIncrements,
+                  activeIncrements.times(WEIGHT_DENOMINATOR)));
         }
       } else if (flagIndex != TIMELY_HEAD_FLAG_INDEX) {
         validatorDeltas.penalize(
@@ -178,10 +180,11 @@ public class RewardsAndPenaltiesCalculatorAltair extends RewardsAndPenaltiesCalc
         continue;
       }
 
-      final UInt64 penaltyNumerator =
-          validator.getCurrentEpochEffectiveBalance().times(inactivityScores.get(i).get());
-
-      final UInt64 penalty = penaltyNumerator.dividedBy(penaltyDenominator);
+      final UInt64 penalty =
+          UInt64Math.multiplyDivide(
+              validator.getCurrentEpochEffectiveBalance(),
+              inactivityScores.getElement(i),
+              penaltyDenominator);
       deltas.getDelta(i).penalize(RewardComponent.INACTIVITY, penalty);
     }
   }
