@@ -132,7 +132,7 @@ public final class AggregateIssuance {
     weights.setElement(index, weights.getElement(index).plus(reward));
   }
 
-  /** Carry unissued budget forward, including after the last scheduled epoch. */
+  /** Allocate the policy budget to eligible rewards once per epoch. */
   public static void settle(
       final MutableBeaconState state,
       final UInt64 completedEpochs,
@@ -145,7 +145,7 @@ public final class AggregateIssuance {
     for (int i = 0; i < state.getValidators().size(); i++) {
       queued.add(i < weights(state).size() ? weights(state).getElement(i) : UInt64.ZERO);
     }
-    UInt64 budget = policy.cumulativeAllowance(completedEpochs).minus(issued(state));
+    UInt64 budget = policy.settlementBudget(completedEpochs, issued(state));
     List<UInt64> payouts = AggregateIssuancePolicy.allocate(budget, queued);
     UInt64 total = issued(state);
     for (int i = 0; i < payouts.size(); i++) {

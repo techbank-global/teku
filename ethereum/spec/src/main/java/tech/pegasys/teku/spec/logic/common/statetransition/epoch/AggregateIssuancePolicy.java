@@ -32,6 +32,9 @@ public final class AggregateIssuancePolicy {
   public static final String ALLOWANCE_GWEI = "POS_ISSUANCE_POST_GENESIS_ALLOWANCE_GWEI";
   public static final String STAGE_EPOCHS = "POS_ISSUANCE_STAGE_EPOCHS";
   public static final String STAGE_WEIGHTS = "POS_ISSUANCE_STAGE_WEIGHTS";
+  public static final String HALVING_EPOCHS = "POS_ISSUANCE_HALVING_EPOCHS";
+  public static final String INITIAL_EPOCH_GWEI = "POS_ISSUANCE_INITIAL_EPOCH_GWEI";
+  private static final int FINAL_HALVING = 10;
   public static final String GENESIS_EL_GWEI = "POS_ISSUANCE_GENESIS_EL_GWEI";
   public static final String GENESIS_CL_GWEI = "POS_ISSUANCE_GENESIS_CL_GWEI";
   public static final String GENESIS_EL_HASH = "POS_ISSUANCE_GENESIS_EL_HASH";
@@ -41,6 +44,8 @@ public final class AggregateIssuancePolicy {
           ALLOWANCE_GWEI,
           STAGE_EPOCHS,
           STAGE_WEIGHTS,
+          HALVING_EPOCHS,
+          INITIAL_EPOCH_GWEI,
           GENESIS_EL_GWEI,
           GENESIS_CL_GWEI,
           GENESIS_EL_HASH);
@@ -51,6 +56,8 @@ public final class AggregateIssuancePolicy {
   private final List<Long> stageWeights;
   private final long duration;
   private final BigInteger denominator;
+  private final List<Long> halvingEpochs;
+  private final BigInteger initialEpochGwei;
   private final UInt64 genesisClGwei;
   private final Bytes32 genesisElHash;
   private final Bytes32 commitment;
@@ -62,7 +69,42 @@ public final class AggregateIssuancePolicy {
       final UInt64 genesisElGwei,
       final UInt64 genesisClGwei,
       final Bytes32 genesisElHash) {
-    if (stageEpochs <= 0
+    this(
+        allowanceGwei,
+        stageEpochs,
+        stageWeights,
+        List.of(),
+        BigInteger.ZERO,
+        genesisElGwei,
+        genesisClGwei,
+        genesisElHash);
+  }
+
+  private AggregateIssuancePolicy(
+      final UInt64 allowanceGwei,
+      final long stageEpochs,
+      final List<Long> stageWeights,
+      final List<Long> halvingEpochs,
+      final BigInteger initialEpochGwei,
+      final UInt64 genesisElGwei,
+      final UInt64 genesisClGwei,
+      final Bytes32 genesisElHash) {
+    this.halvingEpochs = List.copyOf(halvingEpochs);
+    this.initialEpochGwei = initialEpochGwei;
+    final boolean calendar = !halvingEpochs.isEmpty();
+    if (calendar) {
+      if (halvingEpochs.size() != FINAL_HALVING
+          || initialEpochGwei.shiftRight(FINAL_HALVING).signum() <= 0) {
+        throw new IllegalArgumentException("invalid calendar issuance schedule");
+      }
+      long previous = 0;
+      for (long epoch : halvingEpochs) {
+        if (epoch <= previous) {
+          throw new IllegalArgumentException("halving epochs must be positive and increasing");
+        }
+        previous = epoch;
+      }
+    } else if (stageEpochs <= 0
         || stageWeights.isEmpty()
         || stageWeights.stream().anyMatch(w -> w == null || w <= 0)) {
       throw new IllegalArgumentException("invalid aggregate issuance schedule");
@@ -87,12 +129,12 @@ public final class AggregateIssuancePolicy {
     this.genesisClGwei = genesisClGwei;
     this.genesisElHash = genesisElHash;
     final String canonical =
-        "bluu-issuance-v1:"
+        (calendar ? "bluu-issuance-v2:" : "bluu-issuance-v1:")
             + allowance
             + ":"
-            + stageEpochs
-            + ":"
-            + this.stageWeights
+            + (calendar
+                ? initialEpochGwei + ":" + this.halvingEpochs
+                : stageEpochs + ":" + this.stageWeights)
             + ":"
             + genesisElGwei
             + ":"
@@ -122,15 +164,25 @@ public final class AggregateIssuancePolicy {
       throw new IllegalArgumentException("unknown issuance configuration key");
     }
     try {
-      List<Long> weights = new ArrayList<>();
-      for (String part : String.valueOf(raw.get(STAGE_WEIGHTS)).split(",", -1)) {
-        weights.add(Long.parseLong(part.trim()));
+      final boolean calendar =
+          raw.containsKey(HALVING_EPOCHS) || raw.containsKey(INITIAL_EPOCH_GWEI);
+      if (calendar && (raw.containsKey(STAGE_WEIGHTS) || raw.containsKey(STAGE_EPOCHS))) {
+        throw new IllegalArgumentException("calendar and fixed-stage issuance cannot be combined");
       }
+      final List<Long> stages =
+          List.of(String.valueOf(raw.get(calendar ? HALVING_EPOCHS : STAGE_WEIGHTS)).split(",", -1))
+              .stream()
+              .map(part -> Long.parseLong(part.trim()))
+              .toList();
       return Optional.of(
           new AggregateIssuancePolicy(
               UInt64.valueOf(String.valueOf(raw.get(ALLOWANCE_GWEI))),
-              Long.parseLong(String.valueOf(raw.get(STAGE_EPOCHS))),
-              weights,
+              calendar ? 0 : Long.parseLong(String.valueOf(raw.get(STAGE_EPOCHS))),
+              calendar ? List.of() : stages,
+              calendar ? stages : List.of(),
+              calendar
+                  ? UInt64.valueOf(String.valueOf(raw.get(INITIAL_EPOCH_GWEI))).bigIntegerValue()
+                  : BigInteger.ZERO,
               UInt64.valueOf(String.valueOf(raw.get(GENESIS_EL_GWEI))),
               UInt64.valueOf(String.valueOf(raw.get(GENESIS_CL_GWEI))),
               Bytes32.fromHexString(String.valueOf(raw.get(GENESIS_EL_HASH)))));
@@ -141,6 +193,9 @@ public final class AggregateIssuancePolicy {
   }
 
   public UInt64 cumulativeAllowance(final UInt64 completedEpochs) {
+    if (!halvingEpochs.isEmpty()) {
+      return UInt64.valueOf(calendarAccrual(completedEpochs).min(allowance));
+    }
     long clamped = completedEpochs.min(UInt64.valueOf(duration)).longValue();
     BigInteger weightedEpochs = BigInteger.ZERO;
     for (int stage = 0; stage < stageWeights.size(); stage++) {
@@ -152,6 +207,36 @@ public final class AggregateIssuancePolicy {
               BigInteger.valueOf(inStage).multiply(BigInteger.valueOf(stageWeights.get(stage))));
     }
     return UInt64.valueOf(allowance.multiply(weightedEpochs).divide(denominator));
+  }
+
+  public UInt64 settlementBudget(final UInt64 completedEpochs, final UInt64 issued) {
+    if (halvingEpochs.isEmpty()) {
+      return cumulativeAllowance(completedEpochs).minus(issued);
+    }
+    // Missing participation never increases a subsequent calendar reward.
+    final UInt64 payoutEpoch = completedEpochs.minus(UInt64.ONE);
+    int halvings = 0;
+    for (long boundary : halvingEpochs) {
+      if (payoutEpoch.isLessThan(UInt64.valueOf(boundary))) {
+        break;
+      }
+      halvings++;
+    }
+    final BigInteger scheduled = initialEpochGwei.shiftRight(halvings);
+    return UInt64.valueOf(scheduled.min(allowance.subtract(issued.bigIntegerValue())));
+  }
+
+  private BigInteger calendarAccrual(final UInt64 completedEpochs) {
+    final BigInteger completed = completedEpochs.bigIntegerValue();
+    BigInteger accrued = BigInteger.ZERO;
+    BigInteger start = BigInteger.ZERO;
+    for (int i = 0; i < FINAL_HALVING; i++) {
+      final BigInteger end = completed.min(BigInteger.valueOf(halvingEpochs.get(i)));
+      accrued = accrued.add(end.subtract(start).multiply(initialEpochGwei.shiftRight(i)));
+      start = end;
+    }
+    return accrued.add(
+        completed.subtract(start).multiply(initialEpochGwei.shiftRight(FINAL_HALVING)));
   }
 
   public UInt64 allowance() {

@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -50,6 +51,38 @@ class AggregateIssuancePolicyTest {
         CL.toString(),
         AggregateIssuancePolicy.GENESIS_EL_HASH,
         Bytes32.ZERO.toHexString());
+  }
+
+  @Test
+  void calendarHalvesTenTimesThenPaysTheSameRateUntilTheCap() {
+    final Map<String, Object> raw = new HashMap<>(config(1));
+    raw.remove(AggregateIssuancePolicy.STAGE_EPOCHS);
+    raw.remove(AggregateIssuancePolicy.STAGE_WEIGHTS);
+    raw.put(AggregateIssuancePolicy.HALVING_EPOCHS, "2,4,6,8,10,12,14,16,18,20");
+    raw.put(AggregateIssuancePolicy.INITIAL_EPOCH_GWEI, 1025);
+    final AggregateIssuancePolicy policy = AggregateIssuancePolicy.fromRawConfig(raw).orElseThrow();
+    assertThat(policy.cumulativeAllowance(UInt64.ZERO)).isEqualTo(UInt64.ZERO);
+    for (int epoch = 0; epoch <= 24; epoch++) {
+      // Simulate skipped payouts by keeping issued at zero throughout.
+      final int halvings = Math.min(epoch / 2, 10);
+      final UInt64 rate = UInt64.valueOf(1025L >> halvings);
+      final UInt64 completed = UInt64.valueOf(epoch + 1);
+      assertThat(policy.settlementBudget(completed, UInt64.ZERO)).isEqualTo(rate);
+      assertThat(
+              policy
+                  .cumulativeAllowance(completed)
+                  .minus(policy.cumulativeAllowance(UInt64.valueOf(epoch))))
+          .isEqualTo(rate);
+    }
+    assertThat(policy.settlementBudget(UInt64.ONE, ALLOWANCE.minus(UInt64.ONE)))
+        .isEqualTo(UInt64.ONE);
+    assertThat(policy.settlementBudget(UInt64.ONE, ALLOWANCE)).isEqualTo(UInt64.ZERO);
+    assertThat(policy.cumulativeAllowance(UInt64.MAX_VALUE)).isEqualTo(ALLOWANCE);
+    assertThat(policy.commitment())
+        .isNotEqualTo(AggregateIssuancePolicy.fromRawConfig(config(1)).orElseThrow().commitment());
+    raw.put(AggregateIssuancePolicy.STAGE_EPOCHS, 1);
+    assertThatThrownBy(() -> AggregateIssuancePolicy.fromRawConfig(raw))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
