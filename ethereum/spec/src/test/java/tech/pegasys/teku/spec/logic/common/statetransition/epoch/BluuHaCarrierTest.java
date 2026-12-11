@@ -14,9 +14,13 @@
 package tech.pegasys.teku.spec.logic.common.statetransition.epoch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.SpecMilestone;
 import tech.pegasys.teku.spec.TestSpecFactory;
 import tech.pegasys.teku.spec.networks.Eth2Network;
@@ -37,13 +41,14 @@ class BluuHaCarrierTest {
     assertThat(header.hashTreeRoot()).isEqualTo(payload.hashTreeRoot());
   }
 
-  @Test
-  void optInAddsAnSszCommittedCarrierAndBlindedRoot() {
+  @ParameterizedTest
+  @ValueSource(strings = {"1", "2"})
+  void optInAddsAnSszCommittedCarrierAndBlindedRoot(final String version) {
     var spec =
         TestSpecFactory.create(
             SpecMilestone.DENEB,
             Eth2Network.MINIMAL,
-            b -> b.rawConfig(Map.of("BLUU_HA_VERSION", "1")));
+            b -> b.rawConfig(Map.of("BLUU_HA_VERSION", version)));
     var defs = SchemaDefinitionsBellatrix.required(spec.getGenesisSpec().getSchemaDefinitions());
     var payload = defs.getExecutionPayloadSchema().getDefault();
     var header = defs.getExecutionPayloadHeaderSchema().createFromExecutionPayload(payload);
@@ -51,5 +56,35 @@ class BluuHaCarrierTest {
     assertThat(header.getSchema().getFieldNames())
         .endsWith("bluu_approval_root", "bluu_approval_bundle_root");
     assertThat(header.hashTreeRoot()).isEqualTo(payload.hashTreeRoot());
+  }
+
+  @Test
+  void electraGenesisDoesNotAcceptTheDenebV1Carrier() {
+    assertThatThrownBy(
+            () ->
+                TestSpecFactory.createMinimalElectra(
+                    b -> b.rawConfig(Map.of("BLUU_HA_VERSION", "1"))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("BLUU_HA_VERSION=1");
+  }
+
+  @Test
+  void v2RejectsAnInPlaceElectraFork() {
+    assertThatThrownBy(
+            () ->
+                TestSpecFactory.createMinimalElectra(
+                    b -> b.rawConfig(Map.of("BLUU_HA_VERSION", "2")).electraForkEpoch(UInt64.ONE)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("BLUU_HA_VERSION=2");
+  }
+
+  @Test
+  void v2RejectsLaterForksEvenWhenElectraStartsAtGenesis() {
+    assertThatThrownBy(
+            () ->
+                TestSpecFactory.createMinimalElectra(
+                    b -> b.rawConfig(Map.of("BLUU_HA_VERSION", "2")).fuluForkEpoch(UInt64.ONE)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("BLUU_HA_VERSION=2");
   }
 }

@@ -45,6 +45,7 @@ import tech.pegasys.teku.spec.logic.common.helpers.BeaconStateAccessors;
 import tech.pegasys.teku.spec.logic.common.helpers.BeaconStateMutators;
 import tech.pegasys.teku.spec.logic.common.helpers.BeaconStateMutators.ValidatorExitContext;
 import tech.pegasys.teku.spec.logic.common.helpers.MiscHelpers;
+import tech.pegasys.teku.spec.logic.common.helpers.UInt64Math;
 import tech.pegasys.teku.spec.logic.common.statetransition.epoch.status.ProgressiveTotalBalancesUpdates;
 import tech.pegasys.teku.spec.logic.common.statetransition.epoch.status.TotalBalances;
 import tech.pegasys.teku.spec.logic.common.statetransition.epoch.status.ValidatorStatus;
@@ -257,14 +258,18 @@ public abstract class AbstractEpochProcessor implements EpochProcessor {
     SszBitvector justificationBits = state.getJustificationBits().rightShift(1);
 
     // Process justifications
-    if (previousEpochTargetBalance.times(3).isGreaterThanOrEqualTo(totalActiveBalance.times(2))) {
+    if (UInt64Math.compareProducts(
+            previousEpochTargetBalance, UInt64.valueOf(3), totalActiveBalance, UInt64.valueOf(2))
+        >= 0) {
       UInt64 previousEpoch = beaconStateAccessors.getPreviousEpoch(state);
       unrealizedJustifiedCheckpoint =
           new Checkpoint(previousEpoch, getBlockRootInEffect(state, previousEpoch));
       justificationBits = justificationBits.withBit(1);
     }
 
-    if (currentEpochTargetBalance.times(3).isGreaterThanOrEqualTo(totalActiveBalance.times(2))) {
+    if (UInt64Math.compareProducts(
+            currentEpochTargetBalance, UInt64.valueOf(3), totalActiveBalance, UInt64.valueOf(2))
+        >= 0) {
       unrealizedJustifiedCheckpoint =
           new Checkpoint(currentEpoch, getBlockRootInEffect(state, currentEpoch));
       justificationBits = justificationBits.withBit(0);

@@ -14,12 +14,14 @@
 package tech.pegasys.teku.ethereum.executionclient.methods;
 
 import java.util.List;
+import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import tech.pegasys.teku.ethereum.executionclient.ExecutionEngineClient;
 import tech.pegasys.teku.ethereum.executionclient.response.ResponseUnwrapper;
+import tech.pegasys.teku.ethereum.executionclient.schema.BluuApprovalCarrier.InvalidBluuCarrier;
 import tech.pegasys.teku.ethereum.executionclient.schema.ExecutionPayloadV3;
 import tech.pegasys.teku.ethereum.executionclient.schema.PayloadStatusV1;
 import tech.pegasys.teku.infrastructure.async.SafeFuture;
@@ -55,15 +57,21 @@ public class EngineNewPayloadV4 extends AbstractEngineJsonRpcMethod<PayloadStatu
     final List<Bytes> executionRequests = params.getRequiredListParameter(3, Bytes.class);
 
     LOG.trace(
-        "Calling {}(executionPayload={}, blobVersionedHashes={}, parentBeaconBlockRoot={}, executionRequests={})",
+        "Calling {}(executionPayload={}, blobVersionedHashes={}, parentBeaconBlockRoot={},"
+            + " executionRequests={})",
         getVersionedName(),
         executionPayload,
         blobVersionedHashes,
         parentBeaconBlockRoot,
         executionRequests);
 
-    final ExecutionPayloadV3 executionPayloadV3 =
-        ExecutionPayloadV3.fromInternalExecutionPayload(executionPayload);
+    final ExecutionPayloadV3 executionPayloadV3;
+    try {
+      executionPayloadV3 = ExecutionPayloadV3.fromInternalExecutionPayload(executionPayload);
+    } catch (final InvalidBluuCarrier e) {
+      return SafeFuture.completedFuture(
+          PayloadStatus.invalid(Optional.empty(), Optional.of(e.getMessage())));
+    }
     return executionEngineClient
         .newPayloadV4(
             executionPayloadV3, blobVersionedHashes, parentBeaconBlockRoot, executionRequests)

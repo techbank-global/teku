@@ -336,9 +336,23 @@ public class GenesisGenerator {
 
   private void calculateDepositRoot() {
     final Eth1Data eth1Data = state.getEth1Data();
-    state.setEth1Data(
-        new Eth1Data(
-            depositDataList.hashTreeRoot(), eth1Data.getDepositCount(), eth1Data.getBlockHash()));
+    if (specConfig
+        .toVersionElectra()
+        .flatMap(config -> config.getBluuElectraStakePolicy())
+        .isPresent()) {
+      // The pre-funded, signed genesis roster is not an EL deposit contract history.
+      // Use the actual empty-bridge root/cursor; the first Prague request will have index zero.
+      state.setEth1DepositIndex(ZERO);
+      state.setEth1Data(
+          new Eth1Data(
+              depositDataList.getSchema().getDefault().hashTreeRoot(),
+              ZERO,
+              eth1Data.getBlockHash()));
+    } else {
+      state.setEth1Data(
+          new Eth1Data(
+              depositDataList.hashTreeRoot(), eth1Data.getDepositCount(), eth1Data.getBlockHash()));
+    }
   }
 
   private void updateGenesisTime(final UInt64 eth1Timestamp) {

@@ -77,45 +77,75 @@ public class BeaconStateSchemaCapella
       final SpecConfig specConfig,
       final SchemaRegistry schemaRegistry,
       final SpecMilestone schemaFork) {
-    final List<SszField> fields = new ArrayList<>(getUniqueFields(specConfig, schemaRegistry));
-    if (specConfig.getAggregateIssuancePolicy().isPresent()) {
-      final boolean denebGenesis =
-          specConfig.getDenebForkEpoch().isZero() && specConfig.isBluuHaEnabled();
-      checkArgument(
-          specConfig.getCapellaForkEpoch().isZero()
-              && (denebGenesis
-                  || specConfig.getDenebForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH))
-              && specConfig.getElectraForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
-              && specConfig.getFuluForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
-              && specConfig.getGloasForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
-              && specConfig.getHezeForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
-              && specConfig.getEphemeryResetPeriod().isEmpty(),
-          "aggregate issuance requires Capella from genesis and no later forks");
-      // The registry also constructs inactive schemas; extend only the active genesis schema.
-      if (schemaFork != (denebGenesis ? SpecMilestone.DENEB : SpecMilestone.CAPELLA)) {
-        return List.copyOf(fields);
-      }
-      fields.add(
-          new SszField(
-              28,
-              BeaconStateFields.ISSUANCE_CONFIG_COMMITMENT,
-              () -> SszPrimitiveSchemas.BYTES32_SCHEMA));
-      fields.add(
-          new SszField(
-              29, BeaconStateFields.ISSUANCE_TOTAL, () -> SszPrimitiveSchemas.UINT64_SCHEMA));
-      fields.add(
-          new SszField(
-              30,
-              BeaconStateFields.ISSUANCE_PENDING_WEIGHTS,
-              () ->
-                  SszListSchema.create(
-                      SszPrimitiveSchemas.UINT64_SCHEMA, specConfig.getValidatorRegistryLimit())));
-      fields.add(
-          new SszField(
-              31,
-              BeaconStateFields.ISSUANCE_SETTLED_EPOCHS,
-              () -> SszPrimitiveSchemas.UINT64_SCHEMA));
+    return withIssuanceFields(
+        getUniqueFields(specConfig, schemaRegistry),
+        specConfig,
+        schemaFork,
+        HISTORICAL_SUMMARIES_FIELD_INDEX + 1);
+  }
+
+  public static List<SszField> withIssuanceFields(
+      final List<SszField> forkFields,
+      final SpecConfig specConfig,
+      final SpecMilestone schemaFork,
+      final int first) {
+    if (specConfig.getAggregateIssuancePolicy().isEmpty()) {
+      return forkFields;
     }
+
+    final boolean electraGenesis =
+        specConfig.getAltairForkEpoch().isZero()
+            && specConfig.getBellatrixForkEpoch().isZero()
+            && specConfig.getDenebForkEpoch().isZero()
+            && specConfig.getElectraForkEpoch().isZero()
+            && specConfig.getBluuHaVersion() != 1; // The legacy HA wire format stays on Deneb.
+    final boolean denebGenesis =
+        specConfig.getDenebForkEpoch().isZero() && specConfig.isBluuHaEnabled();
+    checkArgument(
+        specConfig.getCapellaForkEpoch().isZero()
+            && (electraGenesis
+                || ((denebGenesis
+                        || specConfig.getDenebForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH))
+                    && specConfig.getElectraForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)))
+            && specConfig.getFuluForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+            && specConfig.getGloasForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+            && specConfig.getHezeForkEpoch().equals(SpecConfig.FAR_FUTURE_EPOCH)
+            && specConfig.getEphemeryResetPeriod().isEmpty(),
+        "aggregate issuance requires a supported Capella, Deneb HA or Electra genesis with no later"
+            + " forks or resets");
+
+    // The registry also constructs inactive schemas; extend only the active genesis schema.
+    final SpecMilestone genesisFork =
+        electraGenesis
+            ? SpecMilestone.ELECTRA
+            : denebGenesis ? SpecMilestone.DENEB : SpecMilestone.CAPELLA;
+    if (schemaFork != genesisFork) {
+      return forkFields;
+    }
+
+    // Preserve the original indices 28–31 on Capella/Deneb; append after Electra's own fields.
+    final List<SszField> fields = new ArrayList<>(forkFields);
+
+    fields.add(
+        new SszField(
+            first,
+            BeaconStateFields.ISSUANCE_CONFIG_COMMITMENT,
+            () -> SszPrimitiveSchemas.BYTES32_SCHEMA));
+    fields.add(
+        new SszField(
+            first + 1, BeaconStateFields.ISSUANCE_TOTAL, () -> SszPrimitiveSchemas.UINT64_SCHEMA));
+    fields.add(
+        new SszField(
+            first + 2,
+            BeaconStateFields.ISSUANCE_PENDING_WEIGHTS,
+            () ->
+                SszListSchema.create(
+                    SszPrimitiveSchemas.UINT64_SCHEMA, specConfig.getValidatorRegistryLimit())));
+    fields.add(
+        new SszField(
+            first + 3,
+            BeaconStateFields.ISSUANCE_SETTLED_EPOCHS,
+            () -> SszPrimitiveSchemas.UINT64_SCHEMA));
     return List.copyOf(fields);
   }
 

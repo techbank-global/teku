@@ -174,7 +174,8 @@ class AggregateIssuanceTest {
                         builder
                             .hezeForkEpoch(UInt64.ONE)
                             .rawConfig(AggregateIssuancePolicyTest.config(1))))
-        .hasMessage("aggregate issuance requires Capella from genesis and no later forks");
+        .hasMessageContaining("aggregate issuance requires")
+        .hasMessageContaining("no later forks or resets");
   }
 
   private BeaconState realGenesis() {

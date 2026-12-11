@@ -25,6 +25,8 @@ import java.util.Optional;
 import org.apache.tuweni.bytes.Bytes;
 import org.apache.tuweni.bytes.Bytes32;
 import tech.pegasys.teku.bls.BLSPublicKey;
+import tech.pegasys.teku.bls.BLSSignature;
+import tech.pegasys.teku.bls.impl.BlsException;
 import tech.pegasys.teku.infrastructure.crypto.Sha256;
 import tech.pegasys.teku.infrastructure.unsigned.UInt64;
 import tech.pegasys.teku.spec.config.SpecConfigDeneb;
@@ -33,6 +35,7 @@ import tech.pegasys.teku.spec.datastructures.state.Validator;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.BeaconState;
 import tech.pegasys.teku.spec.datastructures.state.beaconstate.versions.electra.BeaconStateElectra;
 import tech.pegasys.teku.spec.logic.common.helpers.MiscHelpers;
+import tech.pegasys.teku.spec.logic.common.helpers.UInt64Math;
 import tech.pegasys.teku.spec.logic.versions.deneb.helpers.MiscHelpersDeneb;
 import tech.pegasys.teku.spec.schemas.SchemaDefinitionsDeneb;
 import tech.pegasys.teku.spec.schemas.SchemaDefinitionsElectra;
@@ -97,12 +100,29 @@ public class MiscHelpersElectra extends MiscHelpersDeneb {
       final UInt64 randomValue = bytesToUInt64(randomBytes.slice(offset, 2));
       final UInt64 validatorEffectiveBalance =
           state.getValidators().get(candidateIndex).getEffectiveBalance();
-      if (validatorEffectiveBalance
-          .times(MAX_RANDOM_VALUE)
-          .isGreaterThanOrEqualTo(maxEffectiveBalance.times(randomValue))) {
+      if (isSamplingCandidate(validatorEffectiveBalance, maxEffectiveBalance, randomValue)) {
         return candidateIndex;
       }
       i++;
+    }
+  }
+
+  static boolean isSamplingCandidate(
+      final UInt64 effectiveBalance, final UInt64 maxEffectiveBalance, final UInt64 randomValue) {
+    return UInt64Math.compareProducts(
+            effectiveBalance, MAX_RANDOM_VALUE, maxEffectiveBalance, randomValue)
+        >= 0;
+  }
+
+  public boolean isValidBluuDepositSignature(
+      final BLSPublicKey key,
+      final Bytes32 credentials,
+      final UInt64 amount,
+      final BLSSignature signature) {
+    try {
+      return key.isValid() && isValidDepositSignature(key, credentials, amount, signature);
+    } catch (final BlsException e) {
+      return false;
     }
   }
 
@@ -141,9 +161,10 @@ public class MiscHelpersElectra extends MiscHelpersDeneb {
     // if the next deposit to be processed by Eth1Data poll has the index of the first deposit
     // processed with the new deposit flow, i.e. `eth1_deposit_index ==
     // deposit_requests_start_index`, we should stop Eth1Data deposits processing
-    return state
-        .getEth1DepositIndex()
-        .equals(BeaconStateElectra.required(state).getDepositRequestsStartIndex());
+    return specConfigElectra.getBluuElectraStakePolicy().isPresent()
+        || state
+            .getEth1DepositIndex()
+            .equals(BeaconStateElectra.required(state).getDepositRequestsStartIndex());
   }
 
   @Override

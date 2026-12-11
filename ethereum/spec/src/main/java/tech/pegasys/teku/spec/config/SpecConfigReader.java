@@ -154,6 +154,7 @@ public class SpecConfigReader {
     SpecConfig.bluuValidatorStakeGwei(rawValues);
     unprocessedConfig.remove("BLUU_HA_VERSION");
     unprocessedConfig.remove("BLUU_VALIDATOR_STAKE_GWEI");
+    BluuElectraStakePolicy.CONFIG_KEYS.forEach(unprocessedConfig::remove);
     AggregateIssuancePolicy.fromRawConfig(rawValues);
     AggregateIssuancePolicy.CONFIG_KEYS.forEach(unprocessedConfig::remove);
     // Remove any keys that we're ignoring
