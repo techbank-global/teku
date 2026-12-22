@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.hash.Hashing;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tech.pegasys.teku.ethereum.executionclient.schema.ExecutionPayloadV3;
@@ -57,6 +58,38 @@ class BluuEngineV3CarrierTest {
       "0x" + "00".repeat(66) + "01" + "00".repeat(65) + "02" + "00".repeat(65);
   private static final String NON_EMPTY =
       "0xa266fbd89bac52308e3b58ac55e687cf1733793d897b6fb6729f0d08e48abb67";
+
+  @Test
+  void bootstrapRoundTripsExplicitEmptyBundleWithTransactions() throws Exception {
+    var spec =
+        TestSpecFactory.create(
+            SpecMilestone.ELECTRA,
+            Eth2Network.MINIMAL,
+            b -> b.rawConfig(Map.of("BLUU_HA_VERSION", "2", "BLUU_HA_BOOTSTRAP", "true")));
+    var active =
+        SchemaDefinitionsBellatrix.required(spec.getGenesisSpec().getSchemaDefinitions())
+            .getExecutionPayloadSchema();
+    wire.put("bluuApprovalRoot", EMPTY);
+    wire.putArray("bluuApprovalBundle");
+    wire.putArray("transactions").add("0x01");
+    assertRoundTrip(active);
+    var decoded =
+        mapper.treeToValue(wire, ExecutionPayloadV3.class).asInternalExecutionPayload(active);
+    for (var config :
+        List.of(
+            Map.of("BLUU_HA_VERSION", "2"),
+            Map.of("BLUU_HA_VERSION", "2", "BLUU_HA_BOOTSTRAP", "false"))) {
+      var strict = TestSpecFactory.createMinimalElectra(b -> b.rawConfig(config));
+      var schema =
+          SchemaDefinitionsBellatrix.required(strict.getGenesisSpec().getSchemaDefinitions())
+              .getExecutionPayloadSchema();
+      assertThatThrownBy(() -> assertRoundTrip(schema))
+          .hasMessageContaining("one proof per transaction");
+      var replay = schema.sszDeserialize(decoded.sszSerialize());
+      assertThatThrownBy(() -> ExecutionPayloadV3.fromInternalExecutionPayload(replay))
+          .hasMessageContaining("one proof per transaction");
+    }
+  }
 
   @Test
   void legacyWireIsByteIdentical() throws Exception {
@@ -112,8 +145,8 @@ class BluuEngineV3CarrierTest {
     wire.put("bluuApprovalRoot", EMPTY);
     wire.putArray("transactions").add("0x01");
     wire.putArray("bluuApprovalBundle");
-    assertThatThrownBy(() -> mapper.treeToValue(wire, ExecutionPayloadV3.class))
-        .hasMessageContaining("one proof per transaction");
+    var fixed = schema(true);
+    assertThatThrownBy(() -> assertRoundTrip(fixed)).hasMessageContaining("proof count");
     wire.putArray("bluuApprovalBundle").add("0x1234");
     assertThatThrownBy(() -> mapper.treeToValue(wire, ExecutionPayloadV3.class))
         .hasMessageContaining("198 bytes");

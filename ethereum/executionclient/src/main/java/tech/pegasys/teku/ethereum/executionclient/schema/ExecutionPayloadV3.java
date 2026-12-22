@@ -140,6 +140,13 @@ public class ExecutionPayloadV3 extends ExecutionPayloadV2 {
     if ((bluuHaVersion != 0) != (proofs != null)) {
       throw new InvalidBluuCarrier("bluuApprovalBundle presence does not match payload schema");
     }
+    if (proofs != null
+        && proofs.isEmpty()
+        && !executionPayload.getTransactions().isEmpty()
+        && !(executionPayload.getSchema() instanceof ExecutionPayloadSchemaDeneb schema
+            && schema.isBluuHaBootstrap())) {
+      throw new InvalidBluuCarrier("bluuApprovalBundle must have one proof per transaction");
+    }
     BluuApprovalCarrier.requireVersion(proofs, bluuHaVersion);
     return new ExecutionPayloadV3(
         executionPayload.getParentHash(),

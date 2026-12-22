@@ -33,6 +33,15 @@ public final class BluuApprovalCertificate {
   private BluuApprovalCertificate() {}
 
   public static void validateBundle(final List<Bytes> proofs, final int transactionCount) {
+    validateBundle(proofs, transactionCount, false);
+  }
+
+  public static void validateBundle(
+      final List<Bytes> proofs, final int transactionCount, final boolean bootstrap) {
+    // Only Geth knows the parent registry phase and can reject an empty bundle after activation.
+    if (bootstrap && proofs.isEmpty()) {
+      return;
+    }
     if (transactionCount == 0) {
       checkArgument(proofs.size() <= 1, "Expected at most one Bluu HA v2 liveness record");
       if (!proofs.isEmpty()) {

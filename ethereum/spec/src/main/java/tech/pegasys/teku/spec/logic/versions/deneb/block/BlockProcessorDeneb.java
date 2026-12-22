@@ -101,7 +101,8 @@ public class BlockProcessorDeneb extends BlockProcessorCapella {
               .getBluuApprovalBundle()
               .orElseThrow(() -> new BlockProcessingException("Missing bluuApprovalBundle"));
       try {
-        BluuApprovalCertificate.validateBundle(proofs, payload.getTransactions().size());
+        BluuApprovalCertificate.validateBundle(
+            proofs, payload.getTransactions().size(), specConfig.isBluuHaBootstrap());
       } catch (final IllegalArgumentException e) {
         throw new BlockProcessingException(e);
       }
