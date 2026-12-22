@@ -63,6 +63,7 @@ public class ExecutionPayloadSchemaDeneb
   private final ExecutionPayloadDenebImpl defaultExecutionPayload;
   private final SszByteListSchema<Transaction> transactionSchema;
   private final int bluuHaVersion;
+  private final boolean bluuHaBootstrap;
 
   private static List<NamedSchema<?>> fields(
       final SpecConfigDeneb specConfig, final SchemaRegistry schemaRegistry) {
@@ -117,6 +118,10 @@ public class ExecutionPayloadSchemaDeneb
     return bluuHaVersion;
   }
 
+  public boolean isBluuHaBootstrap() {
+    return bluuHaBootstrap;
+  }
+
   public boolean isBluuHaEnabled() {
     return bluuHaVersion != 0;
   }
@@ -125,6 +130,7 @@ public class ExecutionPayloadSchemaDeneb
       final SpecConfigDeneb specConfig, final SchemaRegistry schemaRegistry) {
     super("ExecutionPayloadDeneb", fields(specConfig, schemaRegistry));
     this.bluuHaVersion = specConfig.getBluuHaVersion();
+    this.bluuHaBootstrap = specConfig.isBluuHaBootstrap();
     this.transactionSchema = schemaRegistry.get(TRANSACTION_SCHEMA);
     this.defaultExecutionPayload = createFromBackingNode(getDefaultTree());
   }

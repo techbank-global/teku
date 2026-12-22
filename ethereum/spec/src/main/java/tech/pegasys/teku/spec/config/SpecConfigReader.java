@@ -153,6 +153,7 @@ public class SpecConfigReader {
     SpecConfig.bluuHaVersion(rawValues);
     SpecConfig.bluuValidatorStakeGwei(rawValues);
     unprocessedConfig.remove("BLUU_HA_VERSION");
+    unprocessedConfig.remove("BLUU_HA_BOOTSTRAP");
     unprocessedConfig.remove("BLUU_VALIDATOR_STAKE_GWEI");
     BluuElectraStakePolicy.CONFIG_KEYS.forEach(unprocessedConfig::remove);
     AggregateIssuancePolicy.fromRawConfig(rawValues);

@@ -61,7 +61,8 @@ public final class BluuApprovalCarrier {
         } catch (final IllegalArgumentException e) {
           throw new InvalidBluuCarrier(e.getMessage());
         }
-      } else {
+      } else if (!bluuApprovalBundle.isEmpty()) {
+        // Empty bundles with transactions require the schema-aware check in ExecutionPayloadV3.
         validateFixedBundle(bluuApprovalBundle, transactionCount);
       }
       final BytesValueRLPOutput rlp = new BytesValueRLPOutput();

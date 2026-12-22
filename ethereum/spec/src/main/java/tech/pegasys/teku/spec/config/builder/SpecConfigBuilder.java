@@ -524,6 +524,9 @@ public class SpecConfigBuilder {
         fuluForkEpoch.equals(FAR_FUTURE_EPOCH)
             && gloasForkEpoch.equals(FAR_FUTURE_EPOCH)
             && hezeForkEpoch.equals(FAR_FUTURE_EPOCH);
+    checkArgument(
+        !SpecConfig.bluuHaBootstrap(rawConfig) || (bluuHaVersion == 2 && electraForkEpoch.isZero()),
+        "BLUU_HA_BOOTSTRAP requires BLUU_HA_VERSION=2 and Electra from genesis");
     if (bluuHaVersion == 1) {
       checkArgument(
           electraDisabled && postElectraForksDisabled,

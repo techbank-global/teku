@@ -46,6 +46,18 @@ public interface SpecConfig extends NetworkingSpecConfig {
     return bluuHaVersion(getRawConfig());
   }
 
+  default boolean isBluuHaBootstrap() {
+    return bluuHaBootstrap(getRawConfig());
+  }
+
+  static boolean bluuHaBootstrap(final Map<String, Object> values) {
+    return switch (String.valueOf(values.getOrDefault("BLUU_HA_BOOTSTRAP", false))) {
+      case "true" -> true;
+      case "false" -> false;
+      default -> throw new IllegalArgumentException("BLUU_HA_BOOTSTRAP must be true or false");
+    };
+  }
+
   static int bluuHaVersion(final Map<String, Object> values) {
     if (!values.containsKey("BLUU_HA_VERSION")) {
       return 0;

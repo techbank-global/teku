@@ -215,6 +215,26 @@ class BluuEngineV4CarrierTest {
   }
 
   @Test
+  void bootstrapUsesTheSameElectraCarrierBeforeAndAfterActivation() throws Exception {
+    final Spec spec =
+        TestSpecFactory.create(
+            SpecMilestone.ELECTRA,
+            Eth2Network.MINIMAL,
+            __ -> {},
+            Map.of("BLUU_HA_VERSION", "2", "BLUU_HA_BOOTSTRAP", "true", "ELECTRA_FORK_EPOCH", "0"));
+    final ObjectNode empty = certificatePayload();
+    empty.put("bluuApprovalRoot", EMPTY_ROOT).putArray("bluuApprovalBundle");
+    final ObjectNode live = legacyPayload();
+    live.put("bluuApprovalRoot", LIVENESS_ROOT).putArray("bluuApprovalBundle").add(LIVENESS_RECORD);
+    for (final var wire : List.of(empty, live, certificatePayload())) {
+      final var imported = getPayload(spec, wire).getExecutionPayload();
+      final var payload =
+          definitions(spec).getExecutionPayloadSchema().sszDeserialize(imported.sszSerialize());
+      assertThat(submitAndCapture(request(payload)).get(0)).isEqualTo(wire);
+    }
+  }
+
+  @Test
   void electraV4CarriesLivenessWithoutTransactions() throws Exception {
     final Spec spec = haElectraSpec();
     final ObjectNode wire = legacyPayload();

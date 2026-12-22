@@ -67,7 +67,7 @@ final class BluuHa {
       return ABSENT;
     }
     if (schema.getBluuHaVersion() == 2) {
-      BluuApprovalCertificate.validateBundle(proofs, transactions);
+      BluuApprovalCertificate.validateBundle(proofs, transactions, schema.isBluuHaBootstrap());
       final var bundle = schema.getBluuV2BundleSchema();
       return new SszData[] {
         SszBytes32.of(root),

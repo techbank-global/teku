@@ -69,6 +69,21 @@ class BluuHaCarrierTest {
   }
 
   @Test
+  void bootstrapRequiresElectraV2AtGenesis() {
+    assertThatThrownBy(
+            () ->
+                TestSpecFactory.createMinimalElectra(
+                    b -> b.rawConfig(Map.of("BLUU_HA_BOOTSTRAP", true))))
+        .hasMessageContaining("BLUU_HA_BOOTSTRAP");
+    var config = Map.of("BLUU_HA_VERSION", "2", "BLUU_HA_BOOTSTRAP", "true");
+    assertThatThrownBy(() -> TestSpecFactory.createMinimalDeneb(b -> b.rawConfig(config)))
+        .hasMessageContaining("BLUU_HA_BOOTSTRAP");
+    var malformed = Map.of("BLUU_HA_VERSION", "2", "BLUU_HA_BOOTSTRAP", "yes");
+    assertThatThrownBy(() -> TestSpecFactory.createMinimalElectra(b -> b.rawConfig(malformed)))
+        .hasMessageContaining("BLUU_HA_BOOTSTRAP");
+  }
+
+  @Test
   void v2RejectsAnInPlaceElectraFork() {
     assertThatThrownBy(
             () ->
